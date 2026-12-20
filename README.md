@@ -39,6 +39,28 @@ Agent pipeline (src/agent.py):  read → plan → draft → verify
 - **Defensive by design:** model output is parsed as JSON with strict normalization (`normalize_entities`); malformed output triggers a fallback instead of a crash.
 - **Fact-checked drafts:** every amount/date in a generated letter is diffed against the source letter.
 
+## Project structure
+
+```
+paperslayer/
+├── app.py                 # Streamlit UI: explain, fight back, deadline tracker
+├── src/
+│   ├── agent.py           # read -> plan -> draft -> verify pipeline
+│   ├── llm.py             # any OpenAI-compatible endpoint + retries/fallbacks
+│   ├── mock_brain.py      # deterministic offline brain
+│   ├── prompts.py         # prompt templates with injection guards
+│   ├── ingest.py          # PDF/TXT/MD -> text
+│   ├── dates.py           # shared date parsing
+│   └── store.py           # per-session SQLite persistence
+├── tests/                 # 43 tests, incl. a real Streamlit UI test
+├── evals/                 # graded pipeline eval cases
+├── scripts/eval_pipeline.py
+├── samples/               # 4 sample letters
+├── docs/                  # demo script, Devpost copy, appeal playbook
+├── check.ps1              # every quality gate in one command
+└── FINAL_SUBMISSION.md    # the complete submission kit
+```
+
 ## Quickstart
 
 ```bash

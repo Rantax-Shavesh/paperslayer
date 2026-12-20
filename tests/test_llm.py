@@ -106,12 +106,15 @@ def test_http_client_error_is_not_retried(monkeypatch: pytest.MonkeyPatch) -> No
     assert len(calls) == 1
 
 
-def test_http_server_error_is_retried_then_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("status", [429, 500])
+def test_http_server_error_is_retried_then_fails(
+    monkeypatch: pytest.MonkeyPatch, status: int
+) -> None:
     calls = []
 
     def fake_post(*args: Any, **kwargs: Any) -> _FakeResponse:
         calls.append(1)
-        return _FakeResponse(500)
+        return _FakeResponse(status)
 
     monkeypatch.setattr("src.llm.requests.post", fake_post)
     with pytest.raises(LLMError):

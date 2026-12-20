@@ -3,7 +3,7 @@
 from datetime import date
 from pathlib import Path
 
-from src import agent, prompts
+from src import agent, mock_brain, prompts
 from src.llm import LLMClient, LLMConfig, LLMError
 
 SAMPLES = Path(__file__).resolve().parent.parent / "samples"
@@ -53,6 +53,22 @@ def test_pipeline_falls_back_when_model_fails() -> None:
     assert [event.status for event in result.trace] == ["fallback", "fallback"]
     assert result.entities["reference_id"] == "RV-48213-B"
     assert result.grounds
+
+
+def test_draft_falls_back_when_model_fails() -> None:
+    text = (SAMPLES / "insurance_denial.txt").read_text(encoding="utf-8")
+    entities = agent.normalize_entities(mock_brain.analyze_letter(text))
+    result = agent.draft_and_verify(
+        _FailingLLM(),  # type: ignore[arg-type]
+        letter_text=text,
+        entities=entities,
+        grounds=["The denial reason is vague"],
+        answers=[],
+        identity={"name": "A. Student", "address": "", "tone": "Formal"},
+    )
+    assert result.letter
+    assert result.checklist
+    assert [event.status for event in result.trace] == ["fallback", "fallback"]
 
 
 def test_long_letters_are_truncated() -> None:

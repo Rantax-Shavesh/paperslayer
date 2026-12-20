@@ -1,8 +1,11 @@
-"""Tests for the LLM helpers and offline/live mode detection."""
+"""Tests for the LLM helpers, mode detection and the HTTP retry logic."""
+
+from typing import Any
 
 import pytest
+import requests
 
-from src.llm import LLMClient, LLMConfig, extract_json
+from src.llm import LLMClient, LLMConfig, LLMError, extract_json
 
 
 def test_extract_json_plain() -> None:
@@ -34,3 +37,86 @@ def test_offline_chat_returns_mock_reply() -> None:
     reply = client.chat("[TASK:chat] You are a test.", "hello")
     assert isinstance(reply, str)
     assert reply
+
+
+# --- Live HTTP behavior, exercised with a fake transport (no network) ---------
+
+
+class _FakeResponse:
+    def __init__(self, status_code: int, payload: dict[str, Any] | None = None) -> None:
+        self.status_code = status_code
+        self._payload = payload or {}
+
+    def raise_for_status(self) -> None:
+        if self.status_code >= 400:
+            raise requests.HTTPError(response=self)
+
+    def json(self) -> dict[str, Any]:
+        return self._payload
+
+
+def _reply(content: str) -> dict[str, Any]:
+    return {"choices": [{"message": {"content": content}}]}
+
+
+def _live_client() -> LLMClient:
+    return LLMClient(LLMConfig(api_key="k", base_url="http://fake", model="m"))
+
+
+@pytest.fixture(autouse=True)
+def _no_sleep(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("src.llm.time.sleep", lambda *_: None)
+
+
+def test_http_success(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("src.llm.requests.post", lambda *a, **k: _FakeResponse(200, _reply("hello")))
+    assert _live_client().chat("sys", "user") == "hello"
+
+
+def test_http_json_mode_is_dropped_after_400(monkeypatch: pytest.MonkeyPatch) -> None:
+    payloads: list[dict[str, Any]] = []
+
+    def fake_post(*args: Any, **kwargs: Any) -> _FakeResponse:
+        payloads.append({**kwargs["json"]})  # copy: the client mutates its payload
+        if len(payloads) == 1:
+            return _FakeResponse(400)
+        return _FakeResponse(200, _reply("ok"))
+
+    monkeypatch.setattr("src.llm.requests.post", fake_post)
+    assert _live_client().chat("sys", "user", json_mode=True) == "ok"
+    assert "response_format" in payloads[0]
+    assert "response_format" not in payloads[1]
+
+
+def test_http_client_error_is_not_retried(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = []
+
+    def fake_post(*args: Any, **kwargs: Any) -> _FakeResponse:
+        calls.append(1)
+        return _FakeResponse(401)
+
+    monkeypatch.setattr("src.llm.requests.post", fake_post)
+    with pytest.raises(LLMError, match="HTTP 401"):
+        _live_client().chat("sys", "user")
+    assert len(calls) == 1
+
+
+def test_http_server_error_is_retried_then_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = []
+
+    def fake_post(*args: Any, **kwargs: Any) -> _FakeResponse:
+        calls.append(1)
+        return _FakeResponse(500)
+
+    monkeypatch.setattr("src.llm.requests.post", fake_post)
+    with pytest.raises(LLMError):
+        _live_client().chat("sys", "user")
+    assert len(calls) == 3
+
+
+def test_http_empty_content_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "src.llm.requests.post", lambda *a, **k: _FakeResponse(200, _reply("   "))
+    )
+    with pytest.raises(LLMError):
+        _live_client().chat("sys", "user")

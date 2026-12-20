@@ -7,6 +7,7 @@ draft a response and track the deadline.
 from __future__ import annotations
 
 import html
+import json
 import os
 from datetime import date
 from pathlib import Path
@@ -206,8 +207,12 @@ def _tab_explain(llm: LLMClient, store: Store) -> None:
         disabled=not letter_text.strip() or limit_reached,
     ):
         st.session_state.analysis_runs = runs + 1
-        with st.spinner("Reading the letter…"):
-            result = agent.run_analysis(llm, letter_text)
+        try:
+            with st.spinner("Reading the letter…"):
+                result = agent.run_analysis(llm, letter_text)
+        except Exception as exc:  # noqa: BLE001 - last-resort guard so the UI never crashes
+            st.error(f"Something went wrong while reading the letter: {exc}")
+            return
         _reset_downstream_state()
         st.session_state.letter_text = letter_text
         st.session_state.entities = result.entities
@@ -368,6 +373,21 @@ def _tab_tracker(store: Store) -> None:
                     disabled=True,
                     label_visibility="collapsed",
                 )
+                st.download_button(
+                    "Download draft",
+                    data=saved["letter"].encode("utf-8"),
+                    file_name=f"draft_{saved['id']}.txt",
+                    mime="text/plain",
+                    key=f"download_draft_{saved['id']}",
+                )
+
+    export = {"documents": documents, "letters": letters}
+    st.download_button(
+        "Download my data (JSON)",
+        data=json.dumps(export, indent=2).encode("utf-8"),
+        file_name="paperslayer-data.json",
+        mime="application/json",
+    )
 
     confirm_clear = st.checkbox("Confirm: delete all saved documents and drafts")
     if st.button("Clear all saved data", disabled=not confirm_clear):

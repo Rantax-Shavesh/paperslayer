@@ -85,6 +85,8 @@ python scripts/eval_pipeline.py
 
 Runs every case in `evals/cases.jsonl` through explain → plan → draft → verify and grades each expectation (document type, reference, amount, deadline, letter contents, fact-check warnings).
 
+One command for every gate on Windows: `.\check.ps1` (ruff + mypy + pytest + evals).
+
 ## Responsible AI
 
 - **Human in the loop:** PaperSlayer drafts; *you* review, edit and send. Nothing is sent automatically.

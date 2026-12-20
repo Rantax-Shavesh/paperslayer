@@ -6,12 +6,16 @@ draft a response and track the deadline.
 
 from __future__ import annotations
 
+import html
+from datetime import date
+from pathlib import Path
+
 import streamlit as st
 
 from src import agent
 from src.ingest import IngestError, extract_text
 from src.llm import LLMClient
-from src.store import Store
+from src.store import Store, parse_deadline
 
 st.set_page_config(
     page_title="PaperSlayer",
@@ -37,6 +41,24 @@ _DOC_LABELS = {
     "generic_letter": "Formal letter",
 }
 
+_SAMPLES_DIR = Path(__file__).resolve().parent / "samples"
+
+
+def _escape(value: object) -> str:
+    """Escape untrusted text before rendering it as markdown/HTML."""
+    text = html.escape(str(value), quote=False)
+    return text.replace("http://", "hxxp://").replace("https://", "hxxps://")
+
+
+def _sample_letters() -> dict[str, str]:
+    """Sample letters bundled with the app, keyed by a friendly name."""
+    if not _SAMPLES_DIR.is_dir():
+        return {}
+    return {
+        path.stem.replace("_", " ").title(): path.read_text(encoding="utf-8")
+        for path in sorted(_SAMPLES_DIR.glob("*.txt"))
+    }
+
 
 @st.cache_resource
 def get_llm() -> LLMClient:
@@ -60,7 +82,8 @@ def _render_trace(trace: list[agent.TraceEvent]) -> None:
     with st.expander("Agent trace"):
         for event in trace:
             st.markdown(
-                f"{_status_icon(event.status)} **Step {event.step} · {event.name}**  \n{event.detail}"
+                f"{_status_icon(event.status)} **Step {event.step} · {_escape(event.name)}**  \n"
+                f"{_escape(event.detail)}"
             )
 
 
@@ -70,16 +93,20 @@ def _render_entities(entities: dict) -> None:
     cols[1].metric("Issuer", entities["issuer"] or "Unknown")
     cols[2].metric("Amount", entities["amount"] or "-")
     cols[3].metric("Deadline", entities["deadline"] or "-")
-    st.subheader(entities["summary"] or "Letter analyzed")
-    st.write(entities["plain_explanation"])
+    parsed = parse_deadline(entities["deadline"])
+    if parsed is not None:
+        days = (parsed - date.today()).days
+        st.caption(f"⏳ {days} days left" if days >= 0 else f"⏳ {abs(days)} days overdue")
+    st.subheader(_escape(entities["summary"] or "Letter analyzed"))
+    st.write(_escape(entities["plain_explanation"]))
     if entities["key_facts"]:
         st.markdown("**Key facts**")
         for fact in entities["key_facts"]:
-            st.markdown(f"- {fact}")
+            st.markdown(f"- {_escape(fact)}")
     if entities["quotes"]:
         st.markdown("**From your letter**")
         for quote in entities["quotes"]:
-            st.caption(f"“{quote}”")
+            st.caption(f"“{_escape(quote)}”")
 
 
 def _init_state() -> None:
@@ -111,14 +138,31 @@ def _tab_explain(llm: LLMClient, store: Store) -> None:
     with col_paste:
         pasted = st.text_area("…or paste the text", height=180, key="paste_box")
 
+    samples = _sample_letters()
+    sample_choice = st.selectbox("…or try a sample letter", ["-", *samples])
+
     letter_text = ""
-    if uploaded is not None:
-        try:
-            letter_text = extract_text(uploaded.name, uploaded.getvalue())
-        except IngestError as exc:
-            st.error(str(exc))
+    source_label = ""
     if pasted.strip():
         letter_text = pasted.strip()
+        source_label = "pasted text"
+        if uploaded is not None:
+            st.caption("Using the pasted text (it overrides the uploaded file).")
+    elif uploaded is not None:
+        try:
+            letter_text = extract_text(uploaded.name, uploaded.getvalue())
+            source_label = uploaded.name
+        except IngestError as exc:
+            st.error(str(exc))
+    elif sample_choice != "-":
+        letter_text = samples[sample_choice]
+        source_label = f"sample: {sample_choice}"
+
+    if len(letter_text) > agent.MAX_LETTER_CHARS:
+        st.warning(
+            f"This letter is very long; only the first {agent.MAX_LETTER_CHARS:,} "
+            "characters are analyzed."
+        )
 
     if st.button("Run the agent", type="primary", disabled=not letter_text.strip()):
         with st.spinner("Reading the letter…"):
@@ -130,7 +174,7 @@ def _tab_explain(llm: LLMClient, store: Store) -> None:
         st.session_state.questions = result.questions
         st.session_state.analysis_trace = result.trace
         st.session_state.document_id = store.save_document(
-            filename=uploaded.name if uploaded is not None else "pasted text",
+            filename=source_label or "unknown",
             entities=result.entities,
         )
         st.success("Letter analyzed and saved to your tracker.")
@@ -184,6 +228,9 @@ def _tab_fight(llm: LLMClient, store: Store) -> None:
             st.session_state.draft_result = result
             st.session_state.draft_grounds = selected
             st.session_state.pop("letter_editor", None)
+            for key in list(st.session_state.keys()):
+                if key.startswith("check_"):
+                    del st.session_state[key]
 
     result = st.session_state.get("draft_result")
     if result:
@@ -222,12 +269,24 @@ def _tab_tracker(store: Store) -> None:
         label = f"{days} days left" if days >= 0 else f"{abs(days)} days overdue"
         icon = "🔴" if days < 0 else ("🟠" if days <= 3 else "🟢")
         with st.container(border=True):
-            col_a, col_b = st.columns([3, 1])
-            col_a.markdown(f"**{item['summary'] or _doc_label(item['doc_type'])}**")
+            col_a, col_b, col_c = st.columns([3, 1, 0.6])
+            col_a.markdown(f"**{_escape(item['summary'] or _doc_label(item['doc_type']))}**")
             col_a.caption(
-                f"{item['issuer']} · {item['reference_id']} · due {item['deadline']}"
+                _escape(f"{item['issuer']} · {item['reference_id']} · due {item['deadline']}")
             )
             col_b.markdown(f"{icon} {label}")
+            if col_c.button("Delete", key=f"delete_{item['id']}"):
+                store.delete_document(int(item["id"]))
+                st.rerun()
+
+    unparsed = [
+        doc
+        for doc in store.list_documents()
+        if doc.get("deadline") and parse_deadline(str(doc["deadline"])) is None
+    ]
+    if unparsed:
+        joined = "; ".join(_escape(str(doc["deadline"])) for doc in unparsed)
+        st.caption(f"Deadlines I could not parse: {joined}")
 
     st.divider()
     st.subheader("Saved documents")
@@ -247,7 +306,24 @@ def _tab_tracker(store: Store) -> None:
             use_container_width=True,
             hide_index=True,
         )
-    if st.button("Clear all saved data"):
+    letters = store.list_letters()
+    if letters:
+        with st.expander(f"Saved drafts ({len(letters)})"):
+            for saved in letters:
+                st.caption(
+                    f"{saved['created_at']} · {saved['grounds'][:80] or 'no grounds recorded'}"
+                )
+                st.text_area(
+                    "Draft",
+                    value=saved["letter"],
+                    height=160,
+                    key=f"saved_letter_{saved['id']}",
+                    disabled=True,
+                    label_visibility="collapsed",
+                )
+
+    confirm_clear = st.checkbox("Confirm: delete all saved documents and drafts")
+    if st.button("Clear all saved data", disabled=not confirm_clear):
         store.clear_all()
         st.rerun()
 

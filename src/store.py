@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -34,12 +35,23 @@ CREATE TABLE IF NOT EXISTS letters (
 );
 """
 
-_DATE_FORMATS = ("%B %d, %Y", "%b %d, %Y", "%m/%d/%Y", "%Y-%m-%d", "%d/%m/%Y")
+_DATE_FORMATS = (
+    "%B %d, %Y",
+    "%b %d, %Y",
+    "%d %B %Y",
+    "%d %b %Y",
+    "%m/%d/%Y",
+    "%Y-%m-%d",
+    "%d/%m/%Y",
+)
 
 
 def parse_deadline(text: str) -> date | None:
     """Best-effort parse of a deadline string into a date."""
     cleaned = text.strip()
+    cleaned = re.sub(r"(?<=\d)(st|nd|rd|th)\b", "", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\bSept\.?", "Sep", cleaned)
+    cleaned = re.sub(r"\b(Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\.", r"\1", cleaned)
     for fmt in _DATE_FORMATS:
         try:
             return datetime.strptime(cleaned, fmt).date()
@@ -62,6 +74,7 @@ class Store:
     def _session(self) -> Iterator[sqlite3.Connection]:
         conn = sqlite3.connect(self.path)
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
         try:
             yield conn
             conn.commit()
@@ -132,3 +145,9 @@ class Store:
         with self._session() as conn:
             conn.execute("DELETE FROM letters")
             conn.execute("DELETE FROM documents")
+
+    def delete_document(self, document_id: int) -> None:
+        """Delete one document and the letters drafted from it."""
+        with self._session() as conn:
+            conn.execute("DELETE FROM letters WHERE document_id = ?", (document_id,))
+            conn.execute("DELETE FROM documents WHERE id = ?", (document_id,))

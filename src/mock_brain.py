@@ -17,9 +17,12 @@ _TASK_RE = re.compile(r"\[TASK:(\w+)\]")
 _MONTHS = (
     "January|February|March|April|May|June|July|August|September|October|November|December"
 )
+_SHORT_MONTHS = "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec"
 
 DATE_PATTERNS: list[re.Pattern[str]] = [
-    re.compile(rf"\b(?:{_MONTHS})\s+\d{{1,2}},\s+\d{{4}}\b"),
+    re.compile(rf"\b(?:{_MONTHS})\s+\d{{1,2}}(?:st|nd|rd|th)?,\s+\d{{4}}\b"),
+    re.compile(rf"\b(?:{_SHORT_MONTHS})\.?\s+\d{{1,2}}(?:st|nd|rd|th)?,\s+\d{{4}}\b"),
+    re.compile(rf"\b\d{{1,2}}\s+(?:{_MONTHS})\s+\d{{4}}\b"),
     re.compile(r"\b\d{1,2}/\d{1,2}/\d{2,4}\b"),
     re.compile(r"\b\d{4}-\d{2}-\d{2}\b"),
 ]
@@ -44,7 +47,16 @@ _ISSUER_HINTS = (
     "inc",
     "bank",
 )
-_DEADLINE_HINTS = ("due", "deadline", "appeal", "contest", "respond", "within", "before", "by ")
+_DEADLINE_HINT_WEIGHTS = {
+    "deadline": 1,
+    "due": 1,
+    "appeal": 2,
+    "contest": 2,
+    "respond": 2,
+    "within": 3,
+    "before": 3,
+    "by ": 4,
+}
 
 _DOC_TYPE_RULES: list[tuple[str, tuple[str, ...]]] = [
     ("parking_ticket", ("parking", "citation", "violation", "meter", "vehicle", "fine")),
@@ -291,10 +303,17 @@ def _deadline(text: str) -> str:
         return ""
     dates.sort()
     lowered = text.lower()
-    hint_positions = [pos for hint in _DEADLINE_HINTS for pos in _find_all(lowered, hint)]
+    hint_positions = [
+        (position, weight)
+        for hint, weight in _DEADLINE_HINT_WEIGHTS.items()
+        for position in _find_all(lowered, hint)
+    ]
     if not hint_positions:
         return dates[0][1]
-    _, value = min(dates, key=lambda item: min(abs(item[0] - pos) for pos in hint_positions))
+    _, value = min(
+        dates,
+        key=lambda item: min(abs(item[0] - position) * weight for position, weight in hint_positions),
+    )
     return value
 
 

@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+import pytest
+
 from src import mock_brain
 
 SAMPLES = Path(__file__).resolve().parent.parent / "samples"
@@ -24,6 +26,24 @@ def test_classifies_insurance_denial() -> None:
     assert facts["reference_id"] == "NH-2026-119873"
     assert facts["deadline"] == "January 30, 2027"
     assert facts["amount"] == "$640.00"
+
+
+@pytest.mark.parametrize(
+    ("filename", "doc_type"),
+    [
+        ("parking_ticket.txt", "parking_ticket"),
+        ("insurance_denial.txt", "insurance_denial"),
+        ("landlord_notice.txt", "landlord_notice"),
+        ("refund_dispute.txt", "refund_dispute"),
+    ],
+)
+def test_every_sample_is_classified(filename: str, doc_type: str) -> None:
+    text = (SAMPLES / filename).read_text(encoding="utf-8")
+    facts = mock_brain.analyze_letter(text)
+    assert facts["doc_type"] == doc_type
+    assert facts["deadline"]
+    assert facts["summary"]
+    assert facts["plain_explanation"]
 
 
 def test_find_dates_and_amounts_are_ordered() -> None:

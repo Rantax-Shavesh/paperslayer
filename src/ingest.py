@@ -5,6 +5,7 @@ from __future__ import annotations
 from io import BytesIO
 
 TEXT_EXTENSIONS = {"txt", "md", "markdown", "csv", "log"}
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
 
 class IngestError(ValueError):
@@ -25,6 +26,8 @@ def extract_text(filename: str, data: bytes) -> str:
         IngestError: If the format is unsupported or the file is unreadable.
     """
     suffix = filename.lower().rsplit(".", 1)[-1] if "." in filename else ""
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise IngestError("This file is too large (max 10 MB).")
     if suffix in TEXT_EXTENSIONS:
         return data.decode("utf-8", errors="replace").strip()
 
@@ -37,7 +40,7 @@ def extract_text(filename: str, data: bytes) -> str:
         try:
             reader = PdfReader(BytesIO(data))
             pages = [page.extract_text() or "" for page in reader.pages]
-        except (PdfReadError, ValueError, KeyError, OSError) as exc:
+        except (PdfReadError, ValueError, KeyError, OSError, TypeError, AttributeError) as exc:
             raise IngestError(f"Could not read this PDF: {exc}") from exc
         text = "\n".join(pages).strip()
         if not text:

@@ -1,5 +1,6 @@
 """Tests for the SQLite persistence layer."""
 
+import sqlite3
 from pathlib import Path
 
 from src.store import Store, parse_deadline
@@ -36,14 +37,34 @@ def test_store_roundtrip(tmp_path: Path) -> None:
     assert store.list_letters() == []
 
 
+def test_delete_document_removes_its_letters(tmp_path: Path) -> None:
+    store = Store(tmp_path / "test.db")
+    doc_id = store.save_document(filename="ticket.txt", entities=_ENTITIES)
+    store.save_letter(document_id=doc_id, grounds=[], letter="x")
+    store.delete_document(doc_id)
+    assert store.list_documents() == []
+    assert store.list_letters() == []
+
+
 def test_deadline_items_skip_unparseable_dates(tmp_path: Path) -> None:
     store = Store(tmp_path / "test.db")
     store.save_document(filename="a.txt", entities={**_ENTITIES, "deadline": "as soon as possible"})
     assert store.deadline_items() == []
 
 
+def test_documents_table_has_no_raw_text_column(tmp_path: Path) -> None:
+    db = tmp_path / "test.db"
+    Store(db)
+    with sqlite3.connect(db) as conn:
+        columns = [row[1] for row in conn.execute("PRAGMA table_info(documents)")]
+    assert "raw_text" not in columns
+
+
 def test_parse_deadline_variants() -> None:
     assert parse_deadline("January 11, 2027").isoformat() == "2027-01-11"  # type: ignore[union-attr]
+    assert parse_deadline("January 11th, 2027").isoformat() == "2027-01-11"  # type: ignore[union-attr]
+    assert parse_deadline("Jan. 11, 2027").isoformat() == "2027-01-11"  # type: ignore[union-attr]
+    assert parse_deadline("11 January 2027").isoformat() == "2027-01-11"  # type: ignore[union-attr]
     assert parse_deadline("01/11/2027").isoformat() == "2027-01-11"  # type: ignore[union-attr]
     assert parse_deadline("2027-01-11").isoformat() == "2027-01-11"  # type: ignore[union-attr]
     assert parse_deadline("not a date") is None

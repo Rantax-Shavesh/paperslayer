@@ -36,3 +36,6 @@ def test_app_analyzes_pasted_letter_and_drafts_response() -> None:
     result = app.session_state["draft_result"]
     assert result is not None
     assert "RV-48213-B" in result.letter
+
+    _button(app, "Save draft to tracker").click().run()
+    assert not app.exception

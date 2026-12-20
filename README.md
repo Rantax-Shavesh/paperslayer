@@ -48,6 +48,8 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
+On Windows you can also just run `.\run.ps1`.
+
 Runs immediately in **offline demo mode**. To use a live model, copy `.env.example` to `.env` and fill in:
 
 ```
@@ -61,6 +63,10 @@ PAPERSLAYER_MODEL=...         # the model name your endpoint supports
 Sample letters are in `samples/`:
 - `parking_ticket.txt` — City of Riverton citation RV-48213-B, $75.00
 - `insurance_denial.txt` — Northgate Health claim denial NH-2026-119873, $640.00
+- `landlord_notice.txt` — security-deposit deductions, dispute deadline
+- `refund_dispute.txt` — billing dispute on order SS-88214
+
+The Explain tab also has a one-click sample loader.
 
 ## Tests
 
@@ -86,3 +92,7 @@ Covers the heuristics, the SQLite store, the full agent pipeline in offline mode
 ## Built with
 
 Python · Streamlit · SQLite · any OpenAI-compatible LLM API · pytest
+
+## License
+
+MIT — see [LICENSE](LICENSE).

@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import requests
+from dotenv import load_dotenv
 
 from . import mock_brain
 
@@ -37,7 +38,8 @@ class LLMConfig:
 
 
 def load_config() -> LLMConfig:
-    """Read LLM settings from the environment."""
+    """Read LLM settings from the environment (and a local .env if present)."""
+    load_dotenv()
     return LLMConfig(
         api_key=os.getenv("PAPERSLAYER_API_KEY") or os.getenv("OPENAI_API_KEY") or None,
         base_url=(os.getenv("PAPERSLAYER_BASE_URL") or "https://api.openai.com/v1").rstrip("/"),
@@ -61,7 +63,7 @@ def extract_json(text: str) -> dict[str, Any]:
     Raises:
         ValueError: If no JSON object can be parsed.
     """
-    fenced = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.DOTALL)
+    fenced = re.search(r"```(?:json)?\s*(\{.*\})\s*```", text, re.DOTALL)
     candidate = fenced.group(1) if fenced else None
     if candidate is None:
         start, end = text.find("{"), text.rfind("}")
@@ -118,21 +120,44 @@ class LLMClient:
         last_error: Exception | None = None
         for attempt in range(1, _RETRIES + 1):
             try:
-                response = requests.post(
-                    f"{self.config.base_url}/chat/completions",
-                    headers={
-                        "Authorization": f"Bearer {self.config.api_key}",
-                        "Content-Type": "application/json",
-                    },
-                    json=payload,
-                    timeout=90,
-                )
-                response.raise_for_status()
-                data = response.json()
-                return str(data["choices"][0]["message"]["content"])
+                try:
+                    return self._post(payload)
+                except requests.HTTPError as exc:
+                    status = exc.response.status_code if exc.response is not None else None
+                    if status == 400 and "response_format" in payload:
+                        # Some OpenAI-compatible endpoints reject JSON mode: retry without it.
+                        payload.pop("response_format", None)
+                        return self._post(payload)
+                    raise
+            except requests.HTTPError as exc:
+                status = exc.response.status_code if exc.response is not None else None
+                if status is not None and status != 429 and status < 500:
+                    raise LLMError(
+                        f"LLM endpoint rejected the request (HTTP {status}); "
+                        "check your API key, model name and base URL."
+                    ) from exc
+                last_error = exc
             except (requests.RequestException, KeyError, IndexError, ValueError) as exc:
                 last_error = exc
-                if attempt < _RETRIES:
-                    time.sleep(_BACKOFF_SECONDS * attempt)
+            if attempt < _RETRIES:
+                time.sleep(_BACKOFF_SECONDS * attempt)
 
         raise LLMError(f"LLM request failed after {_RETRIES} attempts: {last_error}") from last_error
+
+    def _post(self, payload: dict[str, Any]) -> str:
+        """Send one request and return the reply text."""
+        response = requests.post(
+            f"{self.config.base_url}/chat/completions",
+            headers={
+                "Authorization": f"Bearer {self.config.api_key}",
+                "Content-Type": "application/json",
+            },
+            json=payload,
+            timeout=(10, 90),
+        )
+        response.raise_for_status()
+        data = response.json()
+        content = data["choices"][0]["message"]["content"]
+        if not isinstance(content, str) or not content.strip():
+            raise ValueError("LLM returned empty content")
+        return content

@@ -19,6 +19,8 @@ _VALID_DOC_TYPES = {
     "generic_letter",
 }
 
+MAX_LETTER_CHARS = 20_000
+
 _ENTITY_DEFAULTS: dict[str, Any] = {
     "doc_type": "generic_letter",
     "issuer": "",
@@ -60,6 +62,13 @@ class DraftResult:
     checklist: list[str]
     warnings: list[str]
     trace: list[TraceEvent] = field(default_factory=list)
+
+
+def _clip(text: str) -> tuple[str, bool]:
+    """Cap the letter length so a giant PDF cannot blow up the context window."""
+    if len(text) <= MAX_LETTER_CHARS:
+        return text, False
+    return text[:MAX_LETTER_CHARS], True
 
 
 def normalize_entities(raw: dict[str, Any]) -> dict[str, Any]:
@@ -131,8 +140,20 @@ def _plan_step(
             prompts.GROUNDS_SYSTEM, prompts.grounds_user(entities, letter_text), json_mode=True
         )
         data = extract_json(raw)
-        grounds = [str(item).strip() for item in data.get("grounds", []) if str(item).strip()]
-        questions = [str(item).strip() for item in data.get("questions", []) if str(item).strip()]
+        raw_grounds = data.get("grounds")
+        raw_questions = data.get("questions")
+        grounds = (
+            [str(item).strip() for item in raw_grounds if str(item).strip()]
+            if isinstance(raw_grounds, list)
+            else []
+        )
+        questions = (
+            [str(item).strip() for item in raw_questions if str(item).strip()]
+            if isinstance(raw_questions, list)
+            else []
+        )
+        grounds = list(dict.fromkeys(grounds))[:6]
+        questions = list(dict.fromkeys(questions))[:4]
         if not grounds:
             raise ValueError("No grounds returned")
         detail = f"Proposed {len(grounds)} grounds and {len(questions)} clarifying questions."
@@ -147,7 +168,10 @@ def _plan_step(
 
 def run_analysis(llm: LLMClient, letter_text: str) -> AnalysisResult:
     """Explain a letter and plan a pushback."""
+    letter_text, truncated = _clip(letter_text)
     entities, first = _extract_step(llm, letter_text)
+    if truncated:
+        first.detail += f" (input truncated to {MAX_LETTER_CHARS} characters)"
     grounds, questions, second = _plan_step(llm, entities, letter_text)
     return AnalysisResult(
         entities=entities, grounds=grounds, questions=questions, trace=[first, second]
@@ -170,11 +194,16 @@ def _verify_step(
             raise ValueError("No checklist returned")
         return checklist, warnings, "ok"
     except (LLMError, ValueError, TypeError, KeyError):
-        fallback = json.loads(
-            mock_brain.respond(prompts.VERIFY_SYSTEM, user_prompt, json_mode=True)
-        )
-        checklist = [str(item) for item in fallback.get("checklist", [])]
-        warnings = [str(item) for item in fallback.get("warnings", [])]
+        try:
+            fallback = json.loads(
+                mock_brain.respond(prompts.VERIFY_SYSTEM, user_prompt, json_mode=True)
+            )
+            checklist = [str(item) for item in fallback.get("checklist", [])]
+            warnings = [str(item) for item in fallback.get("warnings", [])]
+        except (ValueError, TypeError):
+            checklist, warnings = [], []
+        if not checklist:
+            checklist = ["Re-check every date and amount against the original letter."]
         return checklist, warnings, "fallback"
 
 
@@ -188,6 +217,7 @@ def draft_and_verify(
     identity: dict[str, str],
 ) -> DraftResult:
     """Draft a response letter and fact-check it against the original."""
+    letter_text, _ = _clip(letter_text)
     trace: list[TraceEvent] = []
     user_prompt = prompts.letter_user(
         facts=entities,

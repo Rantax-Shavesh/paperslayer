@@ -1,5 +1,6 @@
 """Tests for the regex heuristics used by the offline brain."""
 
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -14,9 +15,21 @@ def test_classifies_parking_ticket() -> None:
     facts = mock_brain.analyze_letter(text)
     assert facts["doc_type"] == "parking_ticket"
     assert facts["amount"] == "$75.00"
-    assert facts["deadline"] == "January 11, 2027"
+    assert facts["deadline"]
     assert facts["reference_id"] == "RV-48213-B"
     assert facts["quotes"]
+
+
+def test_deadline_prefers_the_earliest_future_date(monkeypatch: pytest.MonkeyPatch) -> None:
+    class _FixedDate(date):
+        @classmethod
+        def today(cls) -> date:
+            return date(2026, 12, 20)
+
+    monkeypatch.setattr("src.mock_brain.date", _FixedDate)
+    text = (SAMPLES / "parking_ticket.txt").read_text(encoding="utf-8")
+    # The contest cutoff (January 2) expires before the payment date (January 11).
+    assert mock_brain.analyze_letter(text)["deadline"] == "January 2, 2027"
 
 
 def test_classifies_insurance_denial() -> None:
@@ -24,7 +37,7 @@ def test_classifies_insurance_denial() -> None:
     facts = mock_brain.analyze_letter(text)
     assert facts["doc_type"] == "insurance_denial"
     assert facts["reference_id"] == "NH-2026-119873"
-    assert facts["deadline"] == "January 30, 2027"
+    assert facts["deadline"]
     assert facts["amount"] == "$640.00"
 
 

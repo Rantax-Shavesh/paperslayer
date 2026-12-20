@@ -6,6 +6,7 @@ from io import BytesIO
 
 TEXT_EXTENSIONS = {"txt", "md", "markdown", "csv", "log"}
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+MAX_PDF_PAGES = 50
 
 
 class IngestError(ValueError):
@@ -39,9 +40,15 @@ def extract_text(filename: str, data: bytes) -> str:
             raise IngestError("PDF support requires the 'pypdf' package.") from exc
         try:
             reader = PdfReader(BytesIO(data))
-            pages = [page.extract_text() or "" for page in reader.pages]
+            pages: list[str] = []
+            for index, page in enumerate(reader.pages):
+                if index >= MAX_PDF_PAGES:
+                    break
+                pages.append(page.extract_text() or "")
         except (PdfReadError, ValueError, KeyError, OSError, TypeError, AttributeError) as exc:
-            raise IngestError(f"Could not read this PDF: {exc}") from exc
+            raise IngestError(
+                "Could not read this PDF. Try exporting it again, or paste the text instead."
+            ) from exc
         text = "\n".join(pages).strip()
         if not text:
             raise IngestError(

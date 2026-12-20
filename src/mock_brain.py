@@ -12,6 +12,8 @@ import re
 from datetime import date
 from typing import Any
 
+from .dates import parse_date
+
 _TASK_RE = re.compile(r"\[TASK:(\w+)\]")
 
 _MONTHS = (
@@ -312,6 +314,15 @@ def _deadline(text: str) -> str:
     if not dates:
         return ""
     dates.sort()
+    today = date.today()
+    future = [
+        (parsed, value)
+        for _, value in dates
+        if (parsed := parse_date(value)) is not None and parsed >= today
+    ]
+    if future:
+        # The earliest actionable date is the one that actually expires first.
+        return min(future)[1]
     lowered = text.lower()
     hint_positions = [
         (position, weight)

@@ -26,7 +26,7 @@ def test_app_analyzes_pasted_letter_and_drafts_response() -> None:
     app = AppTest.from_file(str(APP), default_timeout=60).run()
     app.text_area(key="paste_box").input(SAMPLE)
     app.run()  # re-render so the "Run the agent" button enables
-    _button(app, "Run the agent").click().run()
+    _button(app, "Explain this letter").click().run()
     assert not app.exception
     assert app.session_state["entities"] is not None
     assert app.session_state["entities"]["reference_id"] == "RV-48213-B"

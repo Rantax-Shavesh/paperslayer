@@ -105,6 +105,16 @@ def test_fact_check_handles_european_amounts() -> None:
     assert agent.fact_check("I dispute €999,00.", "Total: €1.200,00")
 
 
+def test_fact_check_flags_missing_reference_and_placeholders() -> None:
+    warnings = agent.fact_check(
+        "Dear Sir or Madam, [Your Name]",
+        "Citation No.: RV-1\nFine Amount: $75.00",
+        "RV-1",
+    )
+    assert any("RV-1" in warning for warning in warnings)
+    assert any("[Your Name]" in warning for warning in warnings)
+
+
 def test_normalize_entities_is_defensive() -> None:
     entities = agent.normalize_entities({"doc_type": "alien_invasion", "key_facts": "oops"})
     assert entities["doc_type"] == "generic_letter"

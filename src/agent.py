@@ -107,9 +107,13 @@ def _norm_date(raw: str) -> str:
     return " ".join(raw.lower().split())
 
 
-def fact_check(draft: str, source: str) -> list[str]:
+_PLACEHOLDER_RE = re.compile(r"\[[^\]\n]{2,60}\]")
+
+
+def fact_check(draft: str, source: str, reference_id: str = "") -> list[str]:
     """Flag amounts or dates in the draft that do not appear in the original letter.
 
+    Also flags a missing reference number and leftover bracketed placeholders.
     The draft's own dateline (today's date) is allowed.
     """
     warnings: list[str] = []
@@ -126,6 +130,10 @@ def fact_check(draft: str, source: str) -> list[str]:
             warnings.append(
                 f"Date '{value}' in the draft does not appear in the original letter - double-check it."
             )
+    if reference_id and reference_id not in draft:
+        warnings.append(f"The draft is missing the reference number {reference_id}.")
+    for placeholder in _PLACEHOLDER_RE.findall(draft):
+        warnings.append(f"Replace the placeholder {placeholder} before sending.")
     return warnings
 
 
@@ -258,7 +266,7 @@ def draft_and_verify(
         trace.append(TraceEvent(3, "Draft the response", "fallback", detail))
 
     checklist, warnings, status = _verify_step(llm, letter, entities, letter_text)
-    warnings.extend(fact_check(letter, letter_text))
+    warnings.extend(fact_check(letter, letter_text, str(entities.get("reference_id") or "")))
     warnings = list(dict.fromkeys(warnings))
     detail = f"{len(checklist)} checklist items, {len(warnings)} warnings."
     trace.append(TraceEvent(4, "Fact-check the draft", status, detail))

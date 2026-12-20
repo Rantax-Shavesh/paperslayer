@@ -7,10 +7,18 @@ draft a response and track the deadline.
 from __future__ import annotations
 
 import html
+import os
 from datetime import date
 from pathlib import Path
 
 import streamlit as st
+
+try:  # Streamlit moved this module between versions
+    from streamlit.runtime.scriptrunner import get_script_run_ctx
+except ImportError:  # pragma: no cover - depends on the Streamlit version
+    from streamlit.runtime.scriptrunner_utils.script_run_context import (
+        get_script_run_ctx,
+    )
 
 from src import agent
 from src.ingest import IngestError, extract_text
@@ -30,8 +38,11 @@ _CSS = """
 [data-testid="stAppDeployButton"] {display: none;}
 [data-testid="stMainMenu"] {display: none;}
 .block-container {padding-top: 1.2rem; max-width: 1150px;}
-[data-testid="stMetricValue"] {font-size: 1.15rem;}
-[data-testid="stSidebar"] {min-width: 310px;}
+h1, h2, h3 {font-family: Georgia, 'Iowan Old Style', 'Times New Roman', serif; letter-spacing: -0.01em;}
+[data-testid="stMetricValue"] {font-size: 1.1rem; font-family: Georgia, serif;}
+[data-testid="stSidebar"] {min-width: 310px; border-right: 1px solid rgba(27, 27, 22, 0.12);}
+.stTabs [data-baseweb="tab-highlight"] {background-color: #B3261E;}
+[data-testid="stExpander"] summary {font-weight: 600;}
 </style>
 """
 
@@ -70,8 +81,15 @@ def get_llm() -> LLMClient:
     return LLMClient()
 
 
-@st.cache_resource
 def get_store() -> Store:
+    """A per-browser-session store, so visitors never see each other's data."""
+    if os.getenv("PAPERSLAYER_DB"):
+        return Store()
+    ctx = get_script_run_ctx()
+    session_id = getattr(ctx, "session_id", None) if ctx is not None else None
+    if session_id:
+        safe_id = "".join(char for char in session_id if char.isalnum() or char in "-_")
+        return Store(Path("data") / f"session_{safe_id}.db")
     return Store()
 
 
@@ -79,15 +97,21 @@ def _doc_label(doc_type: str) -> str:
     return _DOC_LABELS.get(doc_type, doc_type.replace("_", " ").title())
 
 
+_SAMPLE_PLACEHOLDER = "Choose a sample…"
+
+_STATUS_LABELS = {"ok": "Passed", "fallback": "Fallback", "error": "Error"}
+
+
 def _status_icon(status: str) -> str:
     return {"ok": "✅", "fallback": "🟡", "error": "🔴"}.get(status, "•")
 
 
 def _render_trace(trace: list[agent.TraceEvent]) -> None:
-    with st.expander("Agent trace"):
+    with st.expander("How this was worked out"):
         for event in trace:
+            label = _STATUS_LABELS.get(event.status, "Step")
             st.markdown(
-                f"{_status_icon(event.status)} **Step {event.step} · {_escape(event.name)}**  \n"
+                f"{_status_icon(event.status)} {label} · **Step {event.step} · {_escape(event.name)}**  \n"
                 f"{_escape(event.detail)}"
             )
 
@@ -95,7 +119,7 @@ def _render_trace(trace: list[agent.TraceEvent]) -> None:
 def _render_entities(entities: dict) -> None:
     cols = st.columns(4)
     cols[0].metric("Document", _doc_label(entities["doc_type"]))
-    cols[1].metric("Issuer", entities["issuer"] or "Unknown")
+    cols[1].metric("Issuer", entities["issuer"] or "Unknown", help=entities["issuer"] or None)
     cols[2].metric("Amount", entities["amount"] or "-")
     cols[3].metric("Deadline", entities["deadline"] or "-")
     parsed = parse_deadline(entities["deadline"])
@@ -144,7 +168,7 @@ def _tab_explain(llm: LLMClient, store: Store) -> None:
         pasted = st.text_area("…or paste the text", height=180, key="paste_box")
 
     samples = _sample_letters()
-    sample_choice = st.selectbox("…or try a sample letter", ["-", *samples])
+    sample_choice = st.selectbox("…or try a sample letter", [_SAMPLE_PLACEHOLDER, *samples])
 
     letter_text = ""
     source_label = ""
@@ -159,9 +183,12 @@ def _tab_explain(llm: LLMClient, store: Store) -> None:
             source_label = uploaded.name
         except IngestError as exc:
             st.error(str(exc))
-    elif sample_choice != "-":
+    elif sample_choice != _SAMPLE_PLACEHOLDER:
         letter_text = samples[sample_choice]
         source_label = f"sample: {sample_choice}"
+
+    if letter_text.strip():
+        st.caption(f"Using: {_escape(source_label)}")
 
     if len(letter_text) > agent.MAX_LETTER_CHARS:
         st.warning(
@@ -169,7 +196,7 @@ def _tab_explain(llm: LLMClient, store: Store) -> None:
             "characters are analyzed."
         )
 
-    if st.button("Run the agent", type="primary", disabled=not letter_text.strip()):
+    if st.button("Explain this letter", type="primary", disabled=not letter_text.strip()):
         with st.spinner("Reading the letter…"):
             result = agent.run_analysis(llm, letter_text)
         _reset_downstream_state()
@@ -183,6 +210,9 @@ def _tab_explain(llm: LLMClient, store: Store) -> None:
             entities=result.entities,
         )
         st.success("Letter analyzed and saved to your tracker.")
+        st.caption("Next: open the '2 · Fight back' tab to draft your response.")
+    else:
+        st.caption("Upload, paste or pick a sample to continue.")
 
     if st.session_state.entities:
         st.divider()
@@ -246,10 +276,10 @@ def _tab_fight(llm: LLMClient, store: Store) -> None:
         )
         _render_trace(draft_result.trace)
         for warning in draft_result.warnings:
-            st.warning(warning)
+            st.warning(_escape(warning))
         st.markdown("**Send checklist**")
         for index, item in enumerate(draft_result.checklist):
-            st.checkbox(item, key=f"check_{index}")
+            st.checkbox(_escape(item), key=f"check_{index}")
         col_download, col_save = st.columns(2)
         col_download.download_button(
             "Download letter (.txt)",
@@ -317,9 +347,8 @@ def _tab_tracker(store: Store) -> None:
     if letters:
         with st.expander(f"Saved drafts ({len(letters)})"):
             for saved in letters:
-                st.caption(
-                    f"{saved['created_at']} · {saved['grounds'][:80] or 'no grounds recorded'}"
-                )
+                grounds = _escape(saved["grounds"][:80])
+                st.caption(f"{saved['created_at']} · {grounds or 'no grounds recorded'}")
                 st.text_area(
                     "Draft",
                     value=saved["letter"],

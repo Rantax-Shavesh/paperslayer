@@ -37,13 +37,28 @@ class LLMConfig:
         return bool(self.api_key and self.model)
 
 
+def _setting(name: str) -> str | None:
+    """Read a setting from the environment, falling back to Streamlit secrets."""
+    value = os.getenv(name)
+    if value:
+        return value
+    try:
+        import streamlit as st
+        from streamlit.errors import StreamlitSecretNotFoundError
+
+        secret = st.secrets.get(name)
+    except (ImportError, StreamlitSecretNotFoundError):
+        return None
+    return str(secret) if secret else None
+
+
 def load_config() -> LLMConfig:
     """Read LLM settings from the environment (and a local .env if present)."""
     load_dotenv()
     return LLMConfig(
-        api_key=os.getenv("PAPERSLAYER_API_KEY") or os.getenv("OPENAI_API_KEY") or None,
-        base_url=(os.getenv("PAPERSLAYER_BASE_URL") or "https://api.openai.com/v1").rstrip("/"),
-        model=os.getenv("PAPERSLAYER_MODEL") or None,
+        api_key=_setting("PAPERSLAYER_API_KEY") or _setting("OPENAI_API_KEY"),
+        base_url=(_setting("PAPERSLAYER_BASE_URL") or "https://api.openai.com/v1").rstrip("/"),
+        model=_setting("PAPERSLAYER_MODEL"),
     )
 
 

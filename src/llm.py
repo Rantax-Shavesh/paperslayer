@@ -52,10 +52,10 @@ class LLMError(RuntimeError):
 
 
 def extract_json(text: str) -> dict[str, Any]:
-    """Pull the first JSON object out of a model reply.
+    """Pull the first parseable JSON object out of a model reply.
 
     Args:
-        text: Raw model output, possibly fenced in markdown.
+        text: Raw model output, possibly with markdown fences or prose.
 
     Returns:
         The parsed JSON object.
@@ -63,17 +63,22 @@ def extract_json(text: str) -> dict[str, Any]:
     Raises:
         ValueError: If no JSON object can be parsed.
     """
-    fenced = re.search(r"```(?:json)?\s*(\{.*\})\s*```", text, re.DOTALL)
-    candidate = fenced.group(1) if fenced else None
-    if candidate is None:
-        start, end = text.find("{"), text.rfind("}")
-        if start == -1 or end <= start:
-            raise ValueError(f"No JSON object found in reply: {text[:200]!r}")
-        candidate = text[start : end + 1]
-    data = json.loads(candidate)
-    if not isinstance(data, dict):
-        raise ValueError("Model reply was not a JSON object")
-    return data
+    candidates: list[str] = []
+    for block in re.findall(r"```(?:json)?\s*(.*?)```", text, re.DOTALL):
+        start, end = block.find("{"), block.rfind("}")
+        if start != -1 and end > start:
+            candidates.append(block[start : end + 1])
+    start, end = text.find("{"), text.rfind("}")
+    if start != -1 and end > start:
+        candidates.append(text[start : end + 1])
+    for candidate in candidates:
+        try:
+            data = json.loads(candidate)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(data, dict):
+            return data
+    raise ValueError(f"No JSON object found in reply: {text[:200]!r}")
 
 
 class LLMClient:

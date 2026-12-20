@@ -2,7 +2,7 @@
 
 import pytest
 
-import src.ingest as ingest
+from src import ingest
 from src.ingest import IngestError, extract_text
 
 

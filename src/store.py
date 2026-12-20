@@ -50,7 +50,7 @@ def parse_deadline(text: str) -> date | None:
     """Best-effort parse of a deadline string into a date."""
     cleaned = text.strip()
     cleaned = re.sub(r"(?<=\d)(st|nd|rd|th)\b", "", cleaned, flags=re.IGNORECASE)
-    cleaned = re.sub(r"\bSept\.?", "Sep", cleaned)
+    cleaned = re.sub(r"\bSept(?!ember)\.?", "Sep", cleaned)
     cleaned = re.sub(r"\b(Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\.", r"\1", cleaned)
     for fmt in _DATE_FORMATS:
         try:

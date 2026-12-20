@@ -68,7 +68,7 @@ def _clip(text: str) -> tuple[str, bool]:
     """Cap the letter length so a giant PDF cannot blow up the context window."""
     if len(text) <= MAX_LETTER_CHARS:
         return text, False
-    return text[:MAX_LETTER_CHARS], True
+    return text[:MAX_LETTER_CHARS] + "\n[The letter was truncated for length.]", True
 
 
 def normalize_entities(raw: dict[str, Any]) -> dict[str, Any]:
@@ -86,7 +86,17 @@ def normalize_entities(raw: dict[str, Any]) -> dict[str, Any]:
 
 
 def _norm_amount(raw: str) -> str:
-    digits = re.sub(r"[^\d.]", "", raw)
+    digits = re.sub(r"[^\d.,]", "", raw)
+    if not digits:
+        return ""
+    if "," in digits and "." in digits:
+        if digits.rfind(",") > digits.rfind("."):
+            digits = digits.replace(".", "").replace(",", ".")
+        else:
+            digits = digits.replace(",", "")
+    elif "," in digits:
+        head, _, tail = digits.rpartition(",")
+        digits = f"{head}.{tail}" if len(tail) == 2 else digits.replace(",", "")
     try:
         return f"{float(digits):.2f}"
     except ValueError:
@@ -188,8 +198,18 @@ def _verify_step(
     try:
         raw = llm.chat(prompts.VERIFY_SYSTEM, user_prompt, json_mode=True)
         data = extract_json(raw)
-        checklist = [str(item) for item in data.get("checklist", []) if str(item).strip()]
-        warnings = [str(item) for item in data.get("warnings", []) if str(item).strip()]
+        raw_checklist = data.get("checklist")
+        raw_warnings = data.get("warnings")
+        checklist = (
+            [str(item) for item in raw_checklist if str(item).strip()]
+            if isinstance(raw_checklist, list)
+            else []
+        )
+        warnings = (
+            [str(item) for item in raw_warnings if str(item).strip()]
+            if isinstance(raw_warnings, list)
+            else []
+        )
         if not checklist:
             raise ValueError("No checklist returned")
         return checklist, warnings, "ok"

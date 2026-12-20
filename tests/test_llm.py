@@ -17,6 +17,11 @@ def test_extract_json_fenced_and_nested() -> None:
     assert extract_json(reply) == {"a": {"b": [1, 2]}}
 
 
+def test_extract_json_multiple_fenced_blocks() -> None:
+    reply = 'First:\n```json\n{"a": 1}\n```\nSecond:\n```json\n{"b": {"c": 2}}\n```'
+    assert extract_json(reply) == {"a": 1}
+
+
 def test_extract_json_invalid_raises() -> None:
     with pytest.raises(ValueError):
         extract_json("no json here")

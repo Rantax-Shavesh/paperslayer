@@ -49,7 +49,10 @@ _SAMPLES_DIR = Path(__file__).resolve().parent / "samples"
 def _escape(value: object) -> str:
     """Escape untrusted text before rendering it as markdown/HTML."""
     text = html.escape(str(value), quote=False)
-    return text.replace("http://", "hxxp://").replace("https://", "hxxps://")
+    text = text.replace("http://", "hxxp://").replace("https://", "hxxps://")
+    for char in ("\\", "[", "]", "`", "*", "_"):
+        text = text.replace(char, f"\\{char}")
+    return text
 
 
 def _sample_letters() -> dict[str, str]:
@@ -112,7 +115,7 @@ def _render_entities(entities: dict) -> None:
 
 
 def _init_state() -> None:
-    defaults = {
+    defaults: dict[str, object] = {
         "letter_text": "",
         "entities": None,
         "grounds": [],
@@ -128,7 +131,7 @@ def _init_state() -> None:
 def _reset_downstream_state() -> None:
     prefixes = ("answer_", "check_", "grounds_select", "letter_editor", "draft_")
     for key in list(st.session_state.keys()):
-        if key.startswith(prefixes):
+        if isinstance(key, str) and key.startswith(prefixes):
             del st.session_state[key]
 
 
@@ -231,19 +234,21 @@ def _tab_fight(llm: LLMClient, store: Store) -> None:
             st.session_state.draft_grounds = selected
             st.session_state.pop("letter_editor", None)
             for key in list(st.session_state.keys()):
-                if key.startswith("check_"):
+                if isinstance(key, str) and key.startswith("check_"):
                     del st.session_state[key]
 
-    result = st.session_state.get("draft_result")
-    if result:
+    draft_result: agent.DraftResult | None = st.session_state.get("draft_result")
+    if draft_result:
         st.divider()
         st.subheader("Your response letter")
-        letter = st.text_area("Edit before sending", value=result.letter, height=380, key="letter_editor")
-        _render_trace(result.trace)
-        for warning in result.warnings:
+        letter = st.text_area(
+            "Edit before sending", value=draft_result.letter, height=380, key="letter_editor"
+        )
+        _render_trace(draft_result.trace)
+        for warning in draft_result.warnings:
             st.warning(warning)
         st.markdown("**Send checklist**")
-        for index, item in enumerate(result.checklist):
+        for index, item in enumerate(draft_result.checklist):
             st.checkbox(item, key=f"check_{index}")
         col_download, col_save = st.columns(2)
         col_download.download_button(

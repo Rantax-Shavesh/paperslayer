@@ -100,6 +100,11 @@ def test_fact_check_allows_the_dateline() -> None:
     assert agent.fact_check(f"{today}\nI dispute $75.00.", "Fine Amount: $75.00") == []
 
 
+def test_fact_check_handles_european_amounts() -> None:
+    assert agent.fact_check("I dispute €1.200,00.", "Total: €1.200,00") == []
+    assert agent.fact_check("I dispute €999,00.", "Total: €1.200,00")
+
+
 def test_normalize_entities_is_defensive() -> None:
     entities = agent.normalize_entities({"doc_type": "alien_invasion", "key_facts": "oops"})
     assert entities["doc_type"] == "generic_letter"

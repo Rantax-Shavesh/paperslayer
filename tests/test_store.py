@@ -67,4 +67,6 @@ def test_parse_deadline_variants() -> None:
     assert parse_deadline("11 January 2027").isoformat() == "2027-01-11"  # type: ignore[union-attr]
     assert parse_deadline("01/11/2027").isoformat() == "2027-01-11"  # type: ignore[union-attr]
     assert parse_deadline("2027-01-11").isoformat() == "2027-01-11"  # type: ignore[union-attr]
+    assert parse_deadline("September 11, 2027").isoformat() == "2027-09-11"  # type: ignore[union-attr]
+    assert parse_deadline("Sept. 11, 2027").isoformat() == "2027-09-11"  # type: ignore[union-attr]
     assert parse_deadline("not a date") is None

@@ -48,14 +48,14 @@ _ISSUER_HINTS = (
     "bank",
 )
 _DEADLINE_HINT_WEIGHTS = {
-    "deadline": 1,
-    "due": 1,
-    "appeal": 2,
-    "contest": 2,
-    "respond": 2,
-    "within": 3,
-    "before": 3,
-    "by ": 4,
+    "deadline": 5,
+    "due": 5,
+    "appeal": 4,
+    "contest": 4,
+    "respond": 3,
+    "within": 2,
+    "before": 2,
+    "by ": 1,
 }
 
 _DOC_TYPE_RULES: list[tuple[str, tuple[str, ...]]] = [
@@ -79,30 +79,40 @@ _DOC_LABELS = {
 _EXPLAIN_TEMPLATES: dict[str, tuple[str, str]] = {
     "parking_ticket": (
         "This is a parking ticket from {issuer} asking for {amount}.",
-        "A parking ticket is an accusation, not a final decision: you can usually contest it in "
-        "writing before {deadline}. If you ignore it, the fine can grow and may affect your "
-        "registration or credit.",
+        (
+            "A parking ticket is an accusation, not a final decision: you can usually contest it in "
+            "writing before {deadline}. If you ignore it, the fine can grow and may affect your "
+            "registration or credit."
+        ),
     ),
     "insurance_denial": (
         "This is a claim denial from {issuer} affecting {amount}.",
-        "The insurer refused to pay, but a denial is often reversible: you can appeal in writing "
-        "before {deadline}, usually with a letter and support from your provider. If you do not "
-        "appeal in time, the decision becomes final.",
+        (
+            "The insurer refused to pay, but a denial is often reversible: you can appeal in writing "
+            "before {deadline}, usually with a letter and support from your provider. If you do not "
+            "appeal in time, the decision becomes final."
+        ),
     ),
     "landlord_notice": (
         "This is a notice from {issuer}.",
-        "A landlord notice often carries a hard deadline ({deadline}). You usually have the right "
-        "to respond in writing and to dispute charges or deductions, so keep copies of everything.",
+        (
+            "A landlord notice often carries a hard deadline ({deadline}). You usually have the right "
+            "to respond in writing and to dispute charges or deductions, so keep copies of everything."
+        ),
     ),
     "refund_dispute": (
         "This is a billing or refund notice from {issuer} involving {amount}.",
-        "You can often dispute this in writing before {deadline} and ask for a correction, refund "
-        "or chargeback evidence.",
+        (
+            "You can often dispute this in writing before {deadline} and ask for a correction, refund "
+            "or chargeback evidence."
+        ),
     ),
     "generic_letter": (
         "This is a formal notice from {issuer}.",
-        "It likely contains a deadline ({deadline}). Read it carefully and respond in writing "
-        "before it passes.",
+        (
+            "It likely contains a deadline ({deadline}). Read it carefully and respond in writing "
+            "before it passes."
+        ),
     ),
 }
 
@@ -312,7 +322,9 @@ def _deadline(text: str) -> str:
         return dates[0][1]
     _, value = min(
         dates,
-        key=lambda item: min(abs(item[0] - position) * weight for position, weight in hint_positions),
+        key=lambda item: min(
+            abs(item[0] - position) / weight for position, weight in hint_positions
+        ),
     )
     return value
 
@@ -389,7 +401,7 @@ def _search_value(block: str, key: str) -> str:
 
 def _parse_answers(block: str) -> list[tuple[str, str]]:
     pairs: list[tuple[str, str]] = []
-    for chunk in block.split("Q: ")[1:]:
+    for chunk in re.split(r"(?m)^Q: ", block)[1:]:
         question, _, answer = chunk.partition("\nA: ")
         pairs.append((question.strip(), answer.strip()))
     return pairs

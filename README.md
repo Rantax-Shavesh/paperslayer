@@ -87,6 +87,7 @@ Covers the heuristics, the SQLite store, the full agent pipeline in offline mode
 
 - Images/scanned letters need OCR (today: paste the text).
 - One letter at a time; multi-document cases are future work.
+- **Single-user by design:** the SQLite database is shared by everyone who opens a deployment. Add authentication or per-user storage before exposing it publicly.
 - Next: jurisdiction-aware templates, evidence attachment checklist, email/calendar export.
 
 ## Built with

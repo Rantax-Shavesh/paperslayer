@@ -99,6 +99,8 @@ def _doc_label(doc_type: str) -> str:
 
 _SAMPLE_PLACEHOLDER = "Choose a sample…"
 
+_MAX_RUNS_PER_SESSION = 25
+
 _STATUS_LABELS = {"ok": "Passed", "fallback": "Fallback", "error": "Error"}
 
 
@@ -196,7 +198,14 @@ def _tab_explain(llm: LLMClient, store: Store) -> None:
             "characters are analyzed."
         )
 
-    if st.button("Explain this letter", type="primary", disabled=not letter_text.strip()):
+    runs = int(st.session_state.get("analysis_runs", 0))
+    limit_reached = runs >= _MAX_RUNS_PER_SESSION
+    if st.button(
+        "Explain this letter",
+        type="primary",
+        disabled=not letter_text.strip() or limit_reached,
+    ):
+        st.session_state.analysis_runs = runs + 1
         with st.spinner("Reading the letter…"):
             result = agent.run_analysis(llm, letter_text)
         _reset_downstream_state()
@@ -211,6 +220,8 @@ def _tab_explain(llm: LLMClient, store: Store) -> None:
         )
         st.success("Letter analyzed and saved to your tracker.")
         st.caption("Next: open the '2 · Fight back' tab to draft your response.")
+    elif limit_reached:
+        st.caption("Session limit reached. Reload the page to start fresh.")
     else:
         st.caption("Upload, paste or pick a sample to continue.")
 

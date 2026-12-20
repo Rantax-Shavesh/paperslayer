@@ -77,6 +77,14 @@ python -m pytest -q
 
 Covers the heuristics, the SQLite store, the full agent pipeline in offline mode, and an end-to-end UI test that drives the real Streamlit app (paste letter → run agent → draft response).
 
+Pipeline evals (deterministic, offline):
+
+```bash
+python scripts/eval_pipeline.py
+```
+
+Runs every case in `evals/cases.jsonl` through explain → plan → draft → verify and grades each expectation (document type, reference, amount, deadline, letter contents, fact-check warnings).
+
 ## Responsible AI
 
 - **Human in the loop:** PaperSlayer drafts; *you* review, edit and send. Nothing is sent automatically.

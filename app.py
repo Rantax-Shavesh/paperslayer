@@ -27,6 +27,8 @@ st.set_page_config(
 _CSS = """
 <style>
 #MainMenu, footer {visibility: hidden;}
+[data-testid="stAppDeployButton"] {display: none;}
+[data-testid="stMainMenu"] {display: none;}
 .block-container {padding-top: 1.2rem; max-width: 1150px;}
 [data-testid="stMetricValue"] {font-size: 1.15rem;}
 [data-testid="stSidebar"] {min-width: 310px;}
@@ -303,7 +305,7 @@ def _tab_tracker(store: Store) -> None:
                 }
                 for doc in documents
             ],
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
         )
     letters = store.list_letters()

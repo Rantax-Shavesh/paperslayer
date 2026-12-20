@@ -1,6 +1,7 @@
 # Your next steps to submit PaperSlayer
 
 Everything on the code side is done and tested. These are the steps only **you** can do (they need your accounts).
+The full paste-ready kit (Devpost copy, rubric map, Q&A prep, video plan) is in `FINAL_SUBMISSION.md`.
 
 Deadline: **Dec 25, 2026, 5:00 pm EST** (= Dec 26, 3:30 am IST). Submit at least a day early.
 

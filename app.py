@@ -291,8 +291,24 @@ def _tab_fight(llm: LLMClient, store: Store) -> None:
             "Edit before sending", value=draft_result.letter, height=380, key="letter_editor"
         )
         _render_trace(draft_result.trace)
+        fact_warnings = set(draft_result.fact_warnings)
         for warning in draft_result.warnings:
-            st.warning(_escape(warning))
+            if warning not in fact_warnings:
+                st.warning(_escape(warning))
+        live_warnings = agent.fact_check(
+            letter,
+            st.session_state.letter_text,
+            str(entities.get("reference_id") or ""),
+        )
+        if live_warnings:
+            st.markdown("**Live fact-check of your edits**")
+            for warning in live_warnings:
+                st.warning(_escape(warning))
+        else:
+            st.caption(
+                "✅ Live fact-check: amounts, dates, the reference number and placeholders "
+                "in the current draft all check out."
+            )
         st.markdown("**Send checklist**")
         for index, item in enumerate(draft_result.checklist):
             st.checkbox(_escape(item), key=f"check_{index}")

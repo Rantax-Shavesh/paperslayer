@@ -44,7 +44,7 @@ Every analyzed letter lands in a deadline tracker with days remaining.
 - A provider-agnostic LLM client for any OpenAI-compatible chat completions API
 - A deterministic offline fallback ("mock brain") so the app and demos work with or without an API key
 - SQLite storage scoped per browser session - derived facts and saved drafts only, never the raw letter
-- pytest (43 tests) plus a deterministic eval harness over the sample letters
+- pytest (45 tests) plus a deterministic eval harness over the sample letters
 
 **Challenges we ran into**
 
@@ -105,7 +105,7 @@ Recording tips: fresh database, dark browser chrome clean, unlisted YouTube uplo
 | Criterion | Weight | What we show | Evidence |
 |---|---|---|---|
 | Innovation & Creativity | 30 | Agentic loop for a real-world pain, not a chat wrapper; deterministic self-verification; works offline | `src/agent.py`, offline brain, fact-check warnings |
-| Technical Execution & Complexity | 30 | Modular pipeline, strict output normalization, retries with fallbacks, per-session SQLite, 43 tests, eval harness, CI | `tests/`, `evals/`, `scripts/eval_pipeline.py`, `.github/workflows/ci.yml` |
+| Technical Execution & Complexity | 30 | Modular pipeline, strict output normalization, retries with fallbacks, per-session SQLite, 45 tests, eval harness, CI | `tests/`, `evals/`, `scripts/eval_pipeline.py`, `.github/workflows/ci.yml` |
 | Design & User Experience | 20 | Three-tab journey with clear next steps, sample loader, agent trace, editable draft, downloads, escaped output | `app.py`, theme |
 | Presentation & Impact | 20 | Sharp problem story, README + docs, 3-min video, live demo, general-information stance | `README.md`, `docs/` |
 

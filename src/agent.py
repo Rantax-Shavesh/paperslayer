@@ -61,6 +61,7 @@ class DraftResult:
     letter: str
     checklist: list[str]
     warnings: list[str]
+    fact_warnings: list[str] = field(default_factory=list)
     trace: list[TraceEvent] = field(default_factory=list)
 
 
@@ -266,9 +267,19 @@ def draft_and_verify(
         trace.append(TraceEvent(3, "Draft the response", "fallback", detail))
 
     checklist, warnings, status = _verify_step(llm, letter, entities, letter_text)
-    warnings.extend(fact_check(letter, letter_text, str(entities.get("reference_id") or "")))
-    warnings = list(dict.fromkeys(warnings))
+    fact_warnings = list(
+        dict.fromkeys(
+            fact_check(letter, letter_text, str(entities.get("reference_id") or ""))
+        )
+    )
+    warnings = list(dict.fromkeys([*warnings, *fact_warnings]))
     detail = f"{len(checklist)} checklist items, {len(warnings)} warnings."
     trace.append(TraceEvent(4, "Fact-check the draft", status, detail))
 
-    return DraftResult(letter=letter, checklist=checklist, warnings=warnings, trace=trace)
+    return DraftResult(
+        letter=letter,
+        checklist=checklist,
+        warnings=warnings,
+        fact_warnings=fact_warnings,
+        trace=trace,
+    )

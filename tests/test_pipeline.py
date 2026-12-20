@@ -71,6 +71,30 @@ def test_draft_falls_back_when_model_fails() -> None:
     assert [event.status for event in result.trace] == ["fallback", "fallback"]
 
 
+class _ScriptedLLM:
+    """Duck-typed LLM that returns a fixed letter and verify reply."""
+
+    def chat(self, system: str, user: str, *, json_mode: bool = False) -> str:
+        if "[TASK:letter]" in system:
+            return "I dispute the $999.00 charge."
+        return '{"checklist": ["Send it before the deadline"], "warnings": ["Tone is brisk"]}'
+
+
+def test_fact_warnings_are_kept_separate_from_model_warnings() -> None:
+    result = agent.draft_and_verify(
+        _ScriptedLLM(),  # type: ignore[arg-type]
+        letter_text="Fine Amount: $75.00",
+        entities=agent.normalize_entities(mock_brain.analyze_letter("Fine Amount: $75.00")),
+        grounds=["The amount is wrong"],
+        answers=[],
+        identity={"name": "", "address": "", "tone": "Formal"},
+    )
+    assert result.fact_warnings
+    assert all("$999.00" in warning for warning in result.fact_warnings)
+    assert "Tone is brisk" in result.warnings
+    assert set(result.fact_warnings) <= set(result.warnings)
+
+
 def test_long_letters_are_truncated() -> None:
     result = agent.run_analysis(_offline_llm(), "x" * (agent.MAX_LETTER_CHARS + 100))
     assert "truncated" in result.trace[0].detail

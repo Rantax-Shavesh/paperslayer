@@ -39,3 +39,9 @@ def test_app_analyzes_pasted_letter_and_drafts_response() -> None:
 
     _button(app, "Save draft to tracker").click().run()
     assert not app.exception
+
+    # Editing the draft re-runs the deterministic fact-check live.
+    app.text_area(key="letter_editor").input("Edited draft: I owe $999.00.")
+    app.run()
+    assert not app.exception
+    assert any("$999.00" in warning.value for warning in app.warning)

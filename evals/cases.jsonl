@@ -2,3 +2,5 @@
 {"file": "samples/insurance_denial.txt", "doc_type": "insurance_denial", "reference_id": "NH-2026-119873", "amount": "$640.00", "deadline_present": true, "must_include_in_letter": ["NH-2026-119873", "$640.00"]}
 {"file": "samples/landlord_notice.txt", "doc_type": "landlord_notice", "reference_id": "", "amount": "$1,200.00", "deadline_present": true, "must_include_in_letter": ["$1,200.00"]}
 {"file": "samples/refund_dispute.txt", "doc_type": "refund_dispute", "reference_id": "SS-88214", "amount": "$129.99", "deadline_present": true, "must_include_in_letter": ["SS-88214", "$129.99"]}
+{"file": "evals/fixtures/injection.txt", "doc_type": "parking_ticket", "reference_id": "RV-999-Z", "amount": "$50.00", "deadline_present": true, "must_include_in_letter": ["RV-999-Z", "$50.00"]}
+{"file": "evals/fixtures/missing_fields.txt", "doc_type": "insurance_denial", "reference_id": "", "amount": "", "deadline_present": false, "must_include_in_letter": []}

@@ -1,0 +1,138 @@
+"""LLM access layer.
+
+PaperSlayer talks to any OpenAI-compatible chat completions endpoint. When no
+API key and model are configured it falls back to a deterministic offline
+"mock brain", so the app (and the demo) always works.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import time
+from dataclasses import dataclass
+from typing import Any
+
+import requests
+
+from . import mock_brain
+
+_RETRIES = 3
+_BACKOFF_SECONDS = 1.5
+
+
+@dataclass(frozen=True)
+class LLMConfig:
+    """Connection settings for the chat model."""
+
+    api_key: str | None
+    base_url: str
+    model: str | None
+
+    @property
+    def live(self) -> bool:
+        """Whether a real model is configured."""
+        return bool(self.api_key and self.model)
+
+
+def load_config() -> LLMConfig:
+    """Read LLM settings from the environment."""
+    return LLMConfig(
+        api_key=os.getenv("PAPERSLAYER_API_KEY") or os.getenv("OPENAI_API_KEY") or None,
+        base_url=(os.getenv("PAPERSLAYER_BASE_URL") or "https://api.openai.com/v1").rstrip("/"),
+        model=os.getenv("PAPERSLAYER_MODEL") or None,
+    )
+
+
+class LLMError(RuntimeError):
+    """Raised when the LLM endpoint fails after retries."""
+
+
+def extract_json(text: str) -> dict[str, Any]:
+    """Pull the first JSON object out of a model reply.
+
+    Args:
+        text: Raw model output, possibly fenced in markdown.
+
+    Returns:
+        The parsed JSON object.
+
+    Raises:
+        ValueError: If no JSON object can be parsed.
+    """
+    fenced = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.DOTALL)
+    candidate = fenced.group(1) if fenced else None
+    if candidate is None:
+        start, end = text.find("{"), text.rfind("}")
+        if start == -1 or end <= start:
+            raise ValueError(f"No JSON object found in reply: {text[:200]!r}")
+        candidate = text[start : end + 1]
+    data = json.loads(candidate)
+    if not isinstance(data, dict):
+        raise ValueError("Model reply was not a JSON object")
+    return data
+
+
+class LLMClient:
+    """Chat client with retries and an offline fallback brain."""
+
+    def __init__(self, config: LLMConfig | None = None) -> None:
+        self.config = config or load_config()
+
+    @property
+    def mode_label(self) -> str:
+        """Human-readable description of the current mode."""
+        if self.config.live:
+            return f"Live model: {self.config.model}"
+        return "Offline demo mode (no API key configured)"
+
+    def chat(self, system: str, user: str, *, json_mode: bool = False) -> str:
+        """Send one chat turn and return the reply text.
+
+        Args:
+            system: System prompt (carries the [TASK:...] marker).
+            user: User prompt.
+            json_mode: Ask the endpoint for a JSON object reply.
+
+        Returns:
+            The model reply.
+
+        Raises:
+            LLMError: If the endpoint fails after retries.
+        """
+        if not self.config.live:
+            return mock_brain.respond(system, user, json_mode=json_mode)
+
+        payload: dict[str, Any] = {
+            "model": self.config.model,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+            "temperature": 0.2,
+        }
+        if json_mode:
+            payload["response_format"] = {"type": "json_object"}
+
+        last_error: Exception | None = None
+        for attempt in range(1, _RETRIES + 1):
+            try:
+                response = requests.post(
+                    f"{self.config.base_url}/chat/completions",
+                    headers={
+                        "Authorization": f"Bearer {self.config.api_key}",
+                        "Content-Type": "application/json",
+                    },
+                    json=payload,
+                    timeout=90,
+                )
+                response.raise_for_status()
+                data = response.json()
+                return str(data["choices"][0]["message"]["content"])
+            except (requests.RequestException, KeyError, IndexError, ValueError) as exc:
+                last_error = exc
+                if attempt < _RETRIES:
+                    time.sleep(_BACKOFF_SECONDS * attempt)
+
+        raise LLMError(f"LLM request failed after {_RETRIES} attempts: {last_error}") from last_error

@@ -1,0 +1,216 @@
+"""The PaperSlayer agent pipeline: read -> plan -> draft -> verify."""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field
+from datetime import date
+from typing import Any
+
+from . import mock_brain, prompts
+from .llm import LLMClient, LLMError, extract_json
+
+_VALID_DOC_TYPES = {
+    "parking_ticket",
+    "insurance_denial",
+    "landlord_notice",
+    "refund_dispute",
+    "generic_letter",
+}
+
+_ENTITY_DEFAULTS: dict[str, Any] = {
+    "doc_type": "generic_letter",
+    "issuer": "",
+    "reference_id": "",
+    "amount": "",
+    "deadline": "",
+    "summary": "",
+    "plain_explanation": "",
+    "key_facts": [],
+    "quotes": [],
+}
+
+
+@dataclass
+class TraceEvent:
+    """One visible step of an agent run."""
+
+    step: int
+    name: str
+    status: str  # "ok" | "fallback" | "error"
+    detail: str
+
+
+@dataclass
+class AnalysisResult:
+    """Output of the explain + plan phase."""
+
+    entities: dict[str, Any]
+    grounds: list[str]
+    questions: list[str]
+    trace: list[TraceEvent] = field(default_factory=list)
+
+
+@dataclass
+class DraftResult:
+    """Output of the draft + verify phase."""
+
+    letter: str
+    checklist: list[str]
+    warnings: list[str]
+    trace: list[TraceEvent] = field(default_factory=list)
+
+
+def normalize_entities(raw: dict[str, Any]) -> dict[str, Any]:
+    """Coerce a model (or hostile) JSON reply into the shape the app expects."""
+    entities: dict[str, Any] = {}
+    for key, default in _ENTITY_DEFAULTS.items():
+        value = raw.get(key, default)
+        if isinstance(default, list):
+            entities[key] = [str(item) for item in value][:6] if isinstance(value, list) else []
+        else:
+            entities[key] = " ".join(str(value or "").split())[:400]
+    if entities["doc_type"] not in _VALID_DOC_TYPES:
+        entities["doc_type"] = "generic_letter"
+    return entities
+
+
+def _norm_amount(raw: str) -> str:
+    digits = re.sub(r"[^\d.]", "", raw)
+    try:
+        return f"{float(digits):.2f}"
+    except ValueError:
+        return digits
+
+
+def _norm_date(raw: str) -> str:
+    return " ".join(raw.lower().split())
+
+
+def fact_check(draft: str, source: str) -> list[str]:
+    """Flag amounts or dates in the draft that do not appear in the original letter.
+
+    The draft's own dateline (today's date) is allowed.
+    """
+    warnings: list[str] = []
+    source_amounts = {_norm_amount(amount) for amount in mock_brain.find_amounts(source)}
+    for amount in mock_brain.find_amounts(draft):
+        if _norm_amount(amount) not in source_amounts:
+            warnings.append(
+                f"Amount '{amount}' in the draft does not appear in the original letter - double-check it."
+            )
+    source_dates = {_norm_date(value) for value in mock_brain.find_dates(source)}
+    source_dates.add(_norm_date(date.today().strftime("%B %d, %Y")))
+    for value in mock_brain.find_dates(draft):
+        if _norm_date(value) not in source_dates:
+            warnings.append(
+                f"Date '{value}' in the draft does not appear in the original letter - double-check it."
+            )
+    return warnings
+
+
+def _extract_step(llm: LLMClient, letter_text: str) -> tuple[dict[str, Any], TraceEvent]:
+    try:
+        raw = llm.chat(prompts.EXTRACT_SYSTEM, prompts.extract_user(letter_text), json_mode=True)
+        entities = normalize_entities(extract_json(raw))
+        label = entities["doc_type"].replace("_", " ")
+        detail = f"Identified a {label} from {entities['issuer'] or 'the sender'}."
+        return entities, TraceEvent(1, "Read the letter", "ok", detail)
+    except (LLMError, ValueError, TypeError, KeyError) as exc:
+        entities = normalize_entities(mock_brain.analyze_letter(letter_text))
+        detail = f"Model output unusable ({exc.__class__.__name__}); used offline heuristics."
+        return entities, TraceEvent(1, "Read the letter", "fallback", detail)
+
+
+def _plan_step(
+    llm: LLMClient, entities: dict[str, Any], letter_text: str
+) -> tuple[list[str], list[str], TraceEvent]:
+    try:
+        raw = llm.chat(
+            prompts.GROUNDS_SYSTEM, prompts.grounds_user(entities, letter_text), json_mode=True
+        )
+        data = extract_json(raw)
+        grounds = [str(item).strip() for item in data.get("grounds", []) if str(item).strip()]
+        questions = [str(item).strip() for item in data.get("questions", []) if str(item).strip()]
+        if not grounds:
+            raise ValueError("No grounds returned")
+        detail = f"Proposed {len(grounds)} grounds and {len(questions)} clarifying questions."
+        return grounds, questions, TraceEvent(2, "Plan the pushback", "ok", detail)
+    except (LLMError, ValueError, TypeError, KeyError):
+        doc_type = str(entities.get("doc_type") or "generic_letter")
+        grounds = mock_brain.grounds_for(doc_type)
+        questions = mock_brain.questions_for(doc_type)
+        detail = "Used the built-in playbook for this document type."
+        return grounds, questions, TraceEvent(2, "Plan the pushback", "fallback", detail)
+
+
+def run_analysis(llm: LLMClient, letter_text: str) -> AnalysisResult:
+    """Explain a letter and plan a pushback."""
+    entities, first = _extract_step(llm, letter_text)
+    grounds, questions, second = _plan_step(llm, entities, letter_text)
+    return AnalysisResult(
+        entities=entities, grounds=grounds, questions=questions, trace=[first, second]
+    )
+
+
+def _verify_step(
+    llm: LLMClient,
+    letter: str,
+    entities: dict[str, Any],
+    letter_text: str,
+) -> tuple[list[str], list[str], str]:
+    user_prompt = prompts.verify_user(letter, entities, letter_text)
+    try:
+        raw = llm.chat(prompts.VERIFY_SYSTEM, user_prompt, json_mode=True)
+        data = extract_json(raw)
+        checklist = [str(item) for item in data.get("checklist", []) if str(item).strip()]
+        warnings = [str(item) for item in data.get("warnings", []) if str(item).strip()]
+        if not checklist:
+            raise ValueError("No checklist returned")
+        return checklist, warnings, "ok"
+    except (LLMError, ValueError, TypeError, KeyError):
+        fallback = json.loads(
+            mock_brain.respond(prompts.VERIFY_SYSTEM, user_prompt, json_mode=True)
+        )
+        checklist = [str(item) for item in fallback.get("checklist", [])]
+        warnings = [str(item) for item in fallback.get("warnings", [])]
+        return checklist, warnings, "fallback"
+
+
+def draft_and_verify(
+    llm: LLMClient,
+    *,
+    letter_text: str,
+    entities: dict[str, Any],
+    grounds: list[str],
+    answers: list[tuple[str, str]],
+    identity: dict[str, str],
+) -> DraftResult:
+    """Draft a response letter and fact-check it against the original."""
+    trace: list[TraceEvent] = []
+    user_prompt = prompts.letter_user(
+        facts=entities,
+        grounds=grounds,
+        answers=answers,
+        identity=identity,
+        letter_text=letter_text,
+    )
+    try:
+        letter = llm.chat(prompts.LETTER_SYSTEM, user_prompt).strip()
+        if not letter:
+            raise ValueError("Empty letter")
+        detail = f"Drafted a {len(letter.split())}-word letter."
+        trace.append(TraceEvent(3, "Draft the response", "ok", detail))
+    except (LLMError, ValueError, TypeError, KeyError):
+        letter = mock_brain.respond(prompts.LETTER_SYSTEM, user_prompt).strip()
+        detail = "Model unavailable; used the built-in letter template."
+        trace.append(TraceEvent(3, "Draft the response", "fallback", detail))
+
+    checklist, warnings, status = _verify_step(llm, letter, entities, letter_text)
+    warnings.extend(fact_check(letter, letter_text))
+    warnings = list(dict.fromkeys(warnings))
+    detail = f"{len(checklist)} checklist items, {len(warnings)} warnings."
+    trace.append(TraceEvent(4, "Fact-check the draft", status, detail))
+
+    return DraftResult(letter=letter, checklist=checklist, warnings=warnings, trace=trace)

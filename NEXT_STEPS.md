@@ -61,6 +61,8 @@ Save them as `docs/screenshots/1-home.png`, `2-analysis.png`, `3-draft.png` and 
 
 ## 5. Record the demo video (2-4 min)
 
+**Done - https://youtu.be/_XWJFNZhAzk.**
+
 Follow `docs/DEMO_SCRIPT.md` (it has a second-by-second plan and a recording checklist).
 Upload to YouTube/Vimeo as **unlisted** (or public) and copy the link.
 

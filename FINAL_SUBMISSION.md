@@ -9,7 +9,7 @@ Everything you need to submit, in one file. Fill the `<...>` links in at the end
 | Project | PaperSlayer |
 | Repo | https://github.com/Rantax-Shavesh/paperslayer |
 | Live demo | https://paperslayer.streamlit.app |
-| Video | `<YouTube/Vimeo unlisted URL>` |
+| Video | https://youtu.be/_XWJFNZhAzk |
 
 ---
 

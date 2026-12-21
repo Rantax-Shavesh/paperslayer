@@ -1,0 +1,83 @@
+1
+00:00:00,250 --> 00:00:03,513
+This is a parking ticket. Seventy-five dollars, a
+
+2
+00:00:03,563 --> 00:00:06,825
+deadline buried in paragraph three, and nobody to
+
+3
+00:00:06,875 --> 00:00:09,056
+call. Miss it, and it gets worse.
+
+4
+00:00:09,606 --> 00:00:12,493
+PaperSlayer reads it for you. One upload, and
+
+5
+00:00:12,543 --> 00:00:15,299
+the agent pulls out the issuer, the amount,
+
+6
+00:00:15,349 --> 00:00:18,106
+the real deadline, and explains it in plain
+
+7
+00:00:18,156 --> 00:00:18,628
+English.
+
+8
+00:00:19,178 --> 00:00:21,955
+Then it plans your pushback. Pick your grounds,
+
+9
+00:00:22,005 --> 00:00:24,842
+answer two questions, and it drafts the response
+
+10
+00:00:24,892 --> 00:00:27,429
+letter - using only facts from your letter.
+
+11
+00:00:27,479 --> 00:00:28,632
+No invented numbers.
+
+12
+00:00:29,182 --> 00:00:31,669
+Before you send it, a fact-check pass compares
+
+13
+00:00:31,719 --> 00:00:33,985
+every amount and date in the draft against
+
+14
+00:00:34,035 --> 00:00:36,467
+the original. Then the deadline lands in your
+
+15
+00:00:36,517 --> 00:00:36,908
+tracker.
+
+16
+00:00:37,458 --> 00:00:40,935
+Under the hood: a four-step agent pipeline -
+
+17
+00:00:40,985 --> 00:00:45,264
+read, plan, draft, verify - over any OpenAI-compatible
+
+18
+00:00:45,314 --> 00:00:49,593
+model, with a deterministic offline fallback. The demo
+
+19
+00:00:49,643 --> 00:00:50,475
+never dies.
+
+20
+00:00:51,025 --> 00:00:55,359
+PaperSlayer. Slay your paperwork. Live now, at paperslayer
+
+21
+00:00:55,409 --> 00:00:57,023
+dot streamlit dot app.

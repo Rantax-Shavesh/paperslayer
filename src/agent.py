@@ -275,7 +275,7 @@ def draft_and_verify(
         trace.append(TraceEvent(3, "Draft the response", "ok", detail))
     except (LLMError, ValueError, TypeError, KeyError) as exc:
         letter = mock_brain.respond(prompts.LETTER_SYSTEM, user_prompt).strip()
-        detail = f"Model call failed ({exc.__class__.__name__}: {str(exc)[:120]}); used the built-in letter template."
+        detail = f"Model call failed ({exc.__class__.__name__}: {str(exc)[:400]}); used the built-in letter template."
         trace.append(TraceEvent(3, "Draft the response", "fallback", detail))
 
     checklist, warnings, status = _verify_step(llm, letter, entities, letter_text)

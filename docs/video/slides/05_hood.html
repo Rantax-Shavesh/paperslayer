@@ -1,0 +1,24 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+  body { margin: 0; background: #1B1B16; font-family: Arial, Helvetica, sans-serif; color: #F7F4EC; }
+  .wrap { padding: 90px 110px; }
+  h2 { font-family: Georgia, serif; font-size: 54px; margin: 0 0 60px; }
+  .flow { display: flex; gap: 16px; align-items: stretch; }
+  .step { flex: 1; background: #26251F; border: 1px solid #3a382f; padding: 26px 22px; }
+  .n { color: #B3261E; font-weight: 800; font-size: 18px; letter-spacing: .12em; }
+  .t { font-family: Georgia, serif; font-size: 30px; margin: 12px 0 8px; }
+  .d { color: #b8b2a3; font-size: 18px; line-height: 1.45; }
+  .foot { margin-top: 56px; color: #b8b2a3; font-size: 20px; border-top: 1px solid #3a382f; padding-top: 24px; }
+  .accent { color: #E5B5A3; }
+</style></head><body>
+<div class="wrap">
+  <h2>Under the hood</h2>
+  <div class="flow">
+    <div class="step"><div class="n">01</div><div class="t">Read</div><div class="d">Strict JSON extraction: issuer, amount, reference, deadline, quotes.</div></div>
+    <div class="step"><div class="n">02</div><div class="t">Plan</div><div class="d">Grounds for pushback, ranked, plus clarifying questions.</div></div>
+    <div class="step"><div class="n">03</div><div class="t">Draft</div><div class="d">A response letter using only source facts and your answers.</div></div>
+    <div class="step"><div class="n">04</div><div class="t">Verify</div><div class="d">Deterministic fact-check: amounts, dates, reference, placeholders.</div></div>
+  </div>
+  <div class="foot">Any OpenAI-compatible model · <span class="accent">deterministic offline fallback</span> · 45 tests + graded evals</div>
+</div>
+</body></html>

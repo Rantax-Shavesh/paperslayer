@@ -58,7 +58,7 @@ paperslayer/
 │   ├── ingest.py          # PDF/TXT/MD -> text
 │   ├── dates.py           # shared date parsing
 │   └── store.py           # per-session SQLite persistence
-├── tests/                 # 45 tests, incl. a real Streamlit UI test
+├── tests/                 # full test suite, incl. a real Streamlit UI test
 ├── evals/                 # graded pipeline eval cases
 ├── scripts/eval_pipeline.py
 ├── samples/               # 4 sample letters

@@ -165,10 +165,12 @@ class LLMClient:
         Raises:
             LLMError: If every endpoint fails.
         """
-        if not self.config.live:
+        if not any(endpoint.live for endpoint in self.all_configs):
             return mock_brain.respond(system, user, json_mode=json_mode)
         errors: list[str] = []
         for endpoint in self.all_configs:
+            if not endpoint.live:
+                continue
             try:
                 return self._chat_with(endpoint, system, user, json_mode=json_mode)
             except LLMError as exc:
@@ -205,10 +207,12 @@ class LLMClient:
         Raises:
             LLMError: Without a live model, or if every endpoint fails.
         """
-        if not self.config.live:
+        if not any(endpoint.live for endpoint in self.all_configs):
             raise LLMError("Reading images needs a live model - paste the text instead.")
         errors: list[str] = []
         for endpoint in self.all_configs:
+            if not endpoint.live:
+                continue
             payload: dict[str, Any] = {
                 "model": endpoint.model,
                 "messages": [

@@ -69,10 +69,10 @@ python, streamlit, sqlite, openai-compatible-llm, pytest
 - [x] Project name and overview
 - [x] Problem and solution
 - [x] AI implementation (models/APIs/frameworks)
-- [ ] Working demo link (deploy to Streamlit Community Cloud, then paste the URL)
+- [x] Working demo link (https://paperslayer.streamlit.app)
 - [x] Screenshots (add 3–4 after deploy)
 - [x] Source code (GitHub repo link)
-- [ ] Project demonstration video (2–4 min, see `docs/DEMO_SCRIPT.md`)
+- [x] Project demonstration video (https://youtu.be/_XWJFNZhAzk)
 
 ## Eligibility notes
 

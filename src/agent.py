@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
@@ -265,7 +265,8 @@ def draft_and_verify(
         letter_text=letter_text,
     )
     draft_model = getattr(getattr(llm, "config", None), "draft_model", None)
-    draft_llm = LLMClient(replace(llm.config, model=draft_model)) if draft_model else llm
+    with_model = getattr(llm, "with_model", None)
+    draft_llm = with_model(draft_model) if draft_model and with_model else llm
     try:
         letter = draft_llm.chat(prompts.LETTER_SYSTEM, user_prompt).strip()
         if not letter:

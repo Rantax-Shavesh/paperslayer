@@ -47,6 +47,34 @@ def test_image_chat_requires_a_live_model() -> None:
         LLMClient().chat_with_image("sys", "read this", "aGVsbG8=", "image/png")
 
 
+def test_fallback_endpoints_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PAPERSLAYER_FALLBACK_1_API_KEY", "k2")
+    monkeypatch.setenv("PAPERSLAYER_FALLBACK_1_BASE_URL", "http://second")
+    monkeypatch.setenv("PAPERSLAYER_FALLBACK_1_MODEL", "m2")
+    client = LLMClient()
+    assert len(client.fallback_configs) == 1
+    assert client.fallback_configs[0].base_url == "http://second"
+
+
+def test_rotates_to_fallback_when_primary_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = LLMClient(LLMConfig(api_key="k1", base_url="http://primary", model="m1"))
+    client.fallback_configs = [LLMConfig(api_key="k2", base_url="http://second", model="m2")]
+
+    def fake_post(url: str, *args: Any, **kwargs: Any) -> _FakeResponse:
+        if url.startswith("http://primary"):
+            return _FakeResponse(401)
+        return _FakeResponse(200, _reply("from fallback"))
+
+    monkeypatch.setattr("src.llm.requests.post", fake_post)
+    assert client.chat("sys", "user") == "from fallback"
+
+
+def test_mode_label_shows_fallbacks() -> None:
+    client = LLMClient(LLMConfig(api_key="k", base_url="http://x", model="m"))
+    client.fallback_configs = [LLMConfig(api_key="k2", base_url="http://y", model="m2")]
+    assert "1 fallback" in client.mode_label
+
+
 def test_offline_chat_returns_mock_reply() -> None:
     client = LLMClient()
     reply = client.chat("[TASK:chat] You are a test.", "hello")

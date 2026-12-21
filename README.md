@@ -86,6 +86,16 @@ PAPERSLAYER_BASE_URL=...       # any OpenAI-compatible endpoint
 PAPERSLAYER_MODEL=...         # the model name your endpoint supports
 ```
 
+Any OpenAI-compatible endpoint works, including a **local Ollama server** for a free, unlimited, private setup (`PAPERSLAYER_BASE_URL=http://localhost:11434/v1`, `PAPERSLAYER_MODEL=qwen3.6:27b-coding`, any non-empty key). Set `PAPERSLAYER_MODEL_DRAFT` to use a stronger model just for drafting the letter.
+
+Add more endpoints as automatic fallbacks (up to 5) - if one fails or is rate-limited, the agent rotates to the next:
+
+```
+PAPERSLAYER_FALLBACK_1_API_KEY=...
+PAPERSLAYER_FALLBACK_1_BASE_URL=https://api.groq.com/openai/v1
+PAPERSLAYER_FALLBACK_1_MODEL=...
+```
+
 ## Try it
 
 Sample letters are in `samples/`:

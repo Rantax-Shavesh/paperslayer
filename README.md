@@ -6,6 +6,10 @@ Built for **SLAY HACKS 2026** (theme: Machine Learning/AI · Open Ended · Begin
 
 **Live demo:** https://paperslayer.streamlit.app
 
+| Explain | Fight back |
+|---|---|
+| ![Explain](docs/screenshots/2-analysis.png) | ![Fight back](docs/video/shots/fight.png) |
+
 ---
 
 ## The problem

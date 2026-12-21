@@ -8,7 +8,7 @@ Everything you need to submit, in one file. Fill the `<...>` links in at the end
 | Deadline | **Dec 25, 2026, 5:00 pm EST = Dec 26, 3:30 am IST** - submit a day early |
 | Project | PaperSlayer |
 | Repo | https://github.com/Rantax-Shavesh/paperslayer |
-| Live demo | `<Streamlit Cloud URL>` |
+| Live demo | https://paperslayer.streamlit.app |
 | Video | `<YouTube/Vimeo unlisted URL>` |
 
 ---

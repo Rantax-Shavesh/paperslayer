@@ -4,6 +4,8 @@
 
 Built for **SLAY HACKS 2026** (theme: Machine Learning/AI · Open Ended · Beginner Friendly).
 
+**Live demo:** https://paperslayer.streamlit.app
+
 ---
 
 ## The problem

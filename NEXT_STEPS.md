@@ -29,6 +29,8 @@ git push -u origin main
 
 ## 2. Deploy on Streamlit Community Cloud
 
+**Done - deployed at https://paperslayer.streamlit.app.** (Steps kept for reference / redeploys.)
+
 1. Go to https://share.streamlit.io and sign in with GitHub.
 2. Click **New app** -> pick your `paperslayer` repo -> branch `main` -> main file `app.py`.
 3. Click **Deploy**. You get a public URL like `https://paperslayer.streamlit.app`.

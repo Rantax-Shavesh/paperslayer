@@ -30,6 +30,7 @@ class LLMConfig:
     api_key: str | None
     base_url: str
     model: str | None
+    draft_model: str | None = None
 
     @property
     def live(self) -> bool:
@@ -59,6 +60,7 @@ def load_config() -> LLMConfig:
         api_key=_setting("PAPERSLAYER_API_KEY") or _setting("OPENAI_API_KEY"),
         base_url=(_setting("PAPERSLAYER_BASE_URL") or "https://api.openai.com/v1").rstrip("/"),
         model=_setting("PAPERSLAYER_MODEL"),
+        draft_model=_setting("PAPERSLAYER_MODEL_DRAFT"),
     )
 
 
@@ -167,6 +169,60 @@ class LLMClient:
                 time.sleep(_BACKOFF_SECONDS * attempt)
 
         raise LLMError(f"LLM request failed after {_RETRIES} attempts: {last_error}") from last_error
+
+    def chat_with_image(self, system: str, user: str, image_b64: str, mime: str) -> str:
+        """Send text plus one image and return the reply (live models only).
+
+        Args:
+            system: System prompt.
+            user: Text instruction (e.g. "transcribe this letter").
+            image_b64: Base64-encoded image bytes.
+            mime: Image MIME type, e.g. "image/png".
+
+        Returns:
+            The model reply.
+
+        Raises:
+            LLMError: Without a live model, or if the endpoint fails after retries.
+        """
+        if not self.config.live:
+            raise LLMError("Reading images needs a live model - paste the text instead.")
+        payload: dict[str, Any] = {
+            "model": self.config.model,
+            "messages": [
+                {"role": "system", "content": system},
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": user},
+                        {
+                            "type": "image_url",
+                            "image_url": {"url": f"data:{mime};base64,{image_b64}"},
+                        },
+                    ],
+                },
+            ],
+            "temperature": 0.1,
+        }
+        last_error: Exception | None = None
+        for attempt in range(1, _RETRIES + 1):
+            try:
+                return self._post(payload)
+            except requests.HTTPError as exc:
+                status = exc.response.status_code if exc.response is not None else None
+                if status is not None and status != 429 and status < 500:
+                    raise LLMError(
+                        f"LLM endpoint rejected the image request (HTTP {status})."
+                    ) from exc
+                last_error = exc
+                if attempt < _RETRIES and status == 429:
+                    time.sleep(_BACKOFF_SECONDS * attempt * 4)
+                    continue
+            except (requests.RequestException, KeyError, IndexError, ValueError) as exc:
+                last_error = exc
+            if attempt < _RETRIES:
+                time.sleep(_BACKOFF_SECONDS * attempt)
+        raise LLMError(f"Image request failed after {_RETRIES} attempts: {last_error}") from last_error
 
     def _post(self, payload: dict[str, Any]) -> str:
         """Send one request and return the reply text."""

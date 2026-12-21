@@ -37,6 +37,16 @@ def test_live_mode_label() -> None:
     assert client.mode_label == "Live model: demo-model"
 
 
+def test_draft_model_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PAPERSLAYER_MODEL_DRAFT", "big-model")
+    assert LLMClient().config.draft_model == "big-model"
+
+
+def test_image_chat_requires_a_live_model() -> None:
+    with pytest.raises(LLMError, match="live model"):
+        LLMClient().chat_with_image("sys", "read this", "aGVsbG8=", "image/png")
+
+
 def test_offline_chat_returns_mock_reply() -> None:
     client = LLMClient()
     reply = client.chat("[TASK:chat] You are a test.", "hello")

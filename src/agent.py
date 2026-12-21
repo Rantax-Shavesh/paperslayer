@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Any
 
@@ -264,8 +264,10 @@ def draft_and_verify(
         identity=identity,
         letter_text=letter_text,
     )
+    draft_model = getattr(getattr(llm, "config", None), "draft_model", None)
+    draft_llm = LLMClient(replace(llm.config, model=draft_model)) if draft_model else llm
     try:
-        letter = llm.chat(prompts.LETTER_SYSTEM, user_prompt).strip()
+        letter = draft_llm.chat(prompts.LETTER_SYSTEM, user_prompt).strip()
         if not letter:
             raise ValueError("Empty letter")
         detail = f"Drafted a {len(letter.split())}-word letter."

@@ -6,6 +6,7 @@ draft a response and track the deadline.
 
 from __future__ import annotations
 
+import base64
 import html
 import json
 import os
@@ -23,7 +24,8 @@ except ImportError:  # pragma: no cover - depends on the Streamlit version
 
 from src import agent
 from src.ingest import IngestError, extract_text
-from src.llm import LLMClient
+from src.llm import LLMClient, LLMError
+from src.prompts import VISION_SYSTEM
 from src.store import Store, parse_deadline
 
 st.set_page_config(
@@ -100,6 +102,8 @@ def _doc_label(doc_type: str) -> str:
 
 _SAMPLE_PLACEHOLDER = "Choose a sample…"
 
+_IMAGE_TYPES = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg"}
+
 _MAX_RUNS_PER_SESSION = 25
 
 _STATUS_LABELS = {"ok": "Passed", "fallback": "Fallback", "error": "Error"}
@@ -166,7 +170,9 @@ def _tab_explain(llm: LLMClient, store: Store) -> None:
     st.subheader("Drop the letter on me")
     col_upload, col_paste = st.columns(2)
     with col_upload:
-        uploaded = st.file_uploader("Upload a PDF, TXT or MD file", type=["pdf", "txt", "md"])
+        uploaded = st.file_uploader(
+            "Upload a letter (PDF, TXT, MD, PNG, JPG)", type=["pdf", "txt", "md", "png", "jpg", "jpeg"]
+        )
     with col_paste:
         pasted = st.text_area("…or paste the text", height=180, key="paste_box")
 
@@ -181,11 +187,28 @@ def _tab_explain(llm: LLMClient, store: Store) -> None:
         if uploaded is not None:
             st.caption("Using the pasted text (it overrides the uploaded file).")
     elif uploaded is not None:
-        try:
-            letter_text = extract_text(uploaded.name, uploaded.getvalue())
-            source_label = uploaded.name
-        except IngestError as exc:
-            st.error(str(exc))
+        suffix = uploaded.name.rsplit(".", 1)[-1].lower()
+        if suffix in _IMAGE_TYPES:
+            if llm.config.live:
+                with st.spinner("Reading the letter image…"):
+                    try:
+                        letter_text = llm.chat_with_image(
+                            VISION_SYSTEM,
+                            "Transcribe this letter exactly as written. Keep every number, date, reference ID and code.",
+                            base64.b64encode(uploaded.getvalue()).decode("ascii"),
+                            _IMAGE_TYPES[suffix],
+                        )
+                        source_label = uploaded.name
+                    except LLMError as exc:
+                        st.error(str(exc))
+            else:
+                st.info("Image reading needs a live model - paste the text instead.")
+        else:
+            try:
+                letter_text = extract_text(uploaded.name, uploaded.getvalue())
+                source_label = uploaded.name
+            except IngestError as exc:
+                st.error(str(exc))
     elif sample_choice != _SAMPLE_PLACEHOLDER:
         letter_text = samples[sample_choice]
         source_label = f"sample: {sample_choice}"

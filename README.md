@@ -20,7 +20,7 @@ People receive letters that carry real money and real deadlines — parking tick
 
 | Step | Feature |
 |---|---|
-| 1 · Explain | Upload a PDF/TXT letter (or paste it). The agent extracts the document type, issuer, reference number, amount at stake, deadline, key facts and plain-English explanation. |
+| 1 · Explain | Upload a PDF/TXT letter (or paste it) - or, with a live multimodal model, upload a PNG/JPG photo of it. The agent extracts the document type, issuer, reference number, amount at stake, deadline, key facts and plain-English explanation. |
 | 2 · Fight back | The agent proposes grounds for contesting, asks a few clarifying questions, and drafts a firm, polite response letter using only facts from the original letter + your answers. |
 | 3 · Verify | A fact-check pass flags any amount or date in the draft that does not appear in the original letter, produces a send checklist, and re-runs live as you edit the draft. |
 | 4 · Track | Every analyzed letter is saved with its deadline; the tracker shows days remaining. |

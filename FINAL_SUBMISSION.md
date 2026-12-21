@@ -7,7 +7,7 @@ Everything you need to submit, in one file. Fill the `<...>` links in at the end
 | Hackathon | SLAY HACKS 2026 (Devpost: https://slayy-hacks.devpost.com) |
 | Deadline | **Dec 25, 2026, 5:00 pm EST = Dec 26, 3:30 am IST** - submit a day early |
 | Project | PaperSlayer |
-| Repo | `D:\OPENCODE\paperslayer` (git initialized) -> `<your GitHub URL>` |
+| Repo | https://github.com/Rantax-Shavesh/paperslayer |
 | Live demo | `<Streamlit Cloud URL>` |
 | Video | `<YouTube/Vimeo unlisted URL>` |
 

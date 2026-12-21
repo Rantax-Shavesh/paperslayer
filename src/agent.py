@@ -9,6 +9,7 @@ from datetime import date
 from typing import Any
 
 from . import mock_brain, prompts
+from .dates import parse_date
 from .llm import LLMClient, LLMError, extract_json
 
 _VALID_DOC_TYPES = {
@@ -126,11 +127,19 @@ def fact_check(draft: str, source: str, reference_id: str = "") -> list[str]:
             )
     source_dates = {_norm_date(value) for value in mock_brain.find_dates(source)}
     source_dates.add(_norm_date(date.today().strftime("%B %d, %Y")))
+    source_parsed = {
+        parsed for value in source_dates if (parsed := parse_date(value)) is not None
+    }
+    source_parsed.add(date.today())
     for value in mock_brain.find_dates(draft):
-        if _norm_date(value) not in source_dates:
-            warnings.append(
-                f"Date '{value}' in the draft does not appear in the original letter - double-check it."
-            )
+        if _norm_date(value) in source_dates:
+            continue
+        parsed = parse_date(value)
+        if parsed is not None and parsed in source_parsed:
+            continue
+        warnings.append(
+            f"Date '{value}' in the draft does not appear in the original letter - double-check it."
+        )
     if reference_id and reference_id not in draft:
         warnings.append(f"The draft is missing the reference number {reference_id}.")
     for placeholder in _PLACEHOLDER_RE.findall(draft):
@@ -261,9 +270,9 @@ def draft_and_verify(
             raise ValueError("Empty letter")
         detail = f"Drafted a {len(letter.split())}-word letter."
         trace.append(TraceEvent(3, "Draft the response", "ok", detail))
-    except (LLMError, ValueError, TypeError, KeyError):
+    except (LLMError, ValueError, TypeError, KeyError) as exc:
         letter = mock_brain.respond(prompts.LETTER_SYSTEM, user_prompt).strip()
-        detail = "Model unavailable; used the built-in letter template."
+        detail = f"Model call failed ({exc.__class__.__name__}: {str(exc)[:120]}); used the built-in letter template."
         trace.append(TraceEvent(3, "Draft the response", "fallback", detail))
 
     checklist, warnings, status = _verify_step(llm, letter, entities, letter_text)

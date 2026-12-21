@@ -157,6 +157,10 @@ class LLMClient:
                         "check your API key, model name and base URL."
                     ) from exc
                 last_error = exc
+                if attempt < _RETRIES and status == 429:
+                    # Rate limits need a longer cool-down than transient errors.
+                    time.sleep(_BACKOFF_SECONDS * attempt * 4)
+                    continue
             except (requests.RequestException, KeyError, IndexError, ValueError) as exc:
                 last_error = exc
             if attempt < _RETRIES:
